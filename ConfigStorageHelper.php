@@ -74,9 +74,11 @@ class Enhancement_ConfigStorageHelper
             && ($current['qq_app_secret'] ?? '') !== '' && ($incoming['qq_app_secret'] ?? '') === '') {
             throw new Typecho_Widget_Exception(_t('修改 QQ 机器人 AppID 时须同时填写对应的新 AppSecret'), 400);
         }
-        // The password input stays empty in HTML; an empty save keeps its secret.
-        if (isset($incoming['qq_app_secret']) && $incoming['qq_app_secret'] === '') {
-            unset($incoming['qq_app_secret']);
+        // Secret inputs stay empty in HTML; an empty form save keeps the saved value.
+        foreach (array('qq_app_secret', 'turnstile_secret_key', 'ai_summary_api_token', 'SMTPPassword', 's3_secret_key') as $secretKey) {
+            if (isset($incoming[$secretKey]) && $incoming[$secretKey] === '') {
+                unset($incoming[$secretKey]);
+            }
         }
         self::persistSettings(array_merge($current, $incoming), $current, (bool)$isInit);
     }

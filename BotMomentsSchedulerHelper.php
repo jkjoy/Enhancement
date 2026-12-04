@@ -66,7 +66,14 @@ class Enhancement_BotMomentsSchedulerHelper
             || ($_GET['do'] ?? '') === 'bot-moments-cron') { return; }
         self::$registered = true;
         register_shutdown_function(static function () {
-            try { self::dispatchIfDue(); } catch (Throwable $exception) { /* A failed background dispatch must not affect the page. */ }
+            if (function_exists('fastcgi_finish_request')) {
+                @fastcgi_finish_request();
+            }
+            try {
+                self::dispatchIfDue();
+            } catch (Throwable $exception) {
+                // A failed background dispatch must not affect the page.
+            }
         });
     }
 

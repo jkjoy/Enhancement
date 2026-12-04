@@ -26,20 +26,169 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
 
     private function fail($status, $message)
     {
+        if (class_exists('Enhancement_SettingsHelper')) {
+            $status = Enhancement_SettingsHelper::httpStatusCode($status);
+        }
+        $this->sendPrivacyHeaders();
         $this->response->setStatus($status)->throwJson(array('success' => false, 'message' => $message));
     }
 
-    private function encodeList($value)
+    private function sendPrivacyHeaders()
+    {
+        $this->response->setHeader('Vary', 'Authorization');
+        $this->response->setHeader('Cache-Control', 'private, no-store');
+    }
+
+    private function clientIp(): string
+    {
+        if (class_exists('Enhancement_CommentGuardHelper')) {
+            try {
+                return Enhancement_CommentGuardHelper::clientIp($this->request, Enhancement_Plugin::runtimeSettings());
+            } catch (Throwable $e) {
+            }
+        }
+        return trim((string)$this->request->getServer('REMOTE_ADDR', 'unknown'));
+    }
+
+    private function updateAuthFailures($recordNewFailure, $window = 60, $limit = 20): bool
+    {
+        $path = rtrim(sys_get_temp_dir(), '/\\') . '/enhancement-memos-auth-' . hash('sha256', __DIR__) . '.json';
+        if (is_link($path)) {
+            return false;
+        }
+        $handle = @fopen($path, 'c+');
+        if (!$handle) {
+            return true;
+        }
+        try {
+            @chmod($path, 0600);
+            if (!@flock($handle, LOCK_EX) || !rewind($handle)) {
+                return true;
+            }
+            $raw = stream_get_contents($handle, 524289);
+            $records = ($raw === '' || $raw === false) ? array() : json_decode((string)$raw, true);
+            if (!is_array($records)) {
+                $records = array();
+            }
+            $now = time();
+            foreach ($records as $key => $stamps) {
+                if (!is_array($stamps)) {
+                    unset($records[$key]);
+                    continue;
+                }
+                $records[$key] = array_values(array_filter($stamps, static function ($ts) use ($now, $window) {
+                    return is_numeric($ts) && (int)$ts > $now - $window && (int)$ts <= $now;
+                }));
+                if (!$records[$key]) {
+                    unset($records[$key]);
+                }
+            }
+            $ipKey = hash('sha256', $this->clientIp());
+            $current = isset($records[$ipKey]) ? $records[$ipKey] : array();
+            $blocked = count($current) >= $limit;
+            if ($recordNewFailure && count($records) < 2048) {
+                $records[$ipKey][] = $now;
+            }
+            $encoded = json_encode($records);
+            if (is_string($encoded) && strlen($encoded) <= 524288 && rewind($handle) && ftruncate($handle, 0)) {
+                fwrite($handle, $encoded);
+                fflush($handle);
+            }
+            return !$blocked;
+        } finally {
+            @flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
+    private function encodeTags($value)
     {
         if (is_array($value)) {
-            return json_encode($value, JSON_UNESCAPED_UNICODE);
+            $cleaned = array();
+            foreach ($value as $item) {
+                if (!is_scalar($item)) {
+                    continue;
+                }
+                $item = trim((string)$item);
+                if ($item !== '') {
+                    $cleaned[] = $item;
+                }
+            }
+            return empty($cleaned) ? null : json_encode($cleaned, JSON_UNESCAPED_UNICODE);
+        }
+        if (!is_scalar($value) && $value !== null) {
+            return null;
         }
         $value = $value === null ? '' : trim((string)$value);
         if ($value === '') {
             return null;
         }
         $decoded = json_decode($value, true);
-        return is_array($decoded) ? json_encode($decoded, JSON_UNESCAPED_UNICODE) : $value;
+        if (is_array($decoded)) {
+            return $this->encodeTags($decoded);
+        }
+        return $value;
+    }
+
+    private function sanitizeMedia($value, &$valid)
+    {
+        $valid = true;
+        if ($value === null || $value === array()) {
+            return null;
+        }
+        if (is_string($value)) {
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                return null;
+            }
+            $value = json_decode($trimmed, true);
+        }
+        if (!is_array($value)) {
+            $valid = false;
+            return null;
+        }
+
+        $sanitized = array();
+        foreach (array_slice($value, 0, 20) as $entry) {
+            if (is_string($entry)) {
+                $url = trim($entry);
+                if (!Enhancement_Plugin::validateHttpUrl($url)) {
+                    $valid = false;
+                    return null;
+                }
+                $sanitized[] = array('type' => 'image', 'url' => $url);
+                continue;
+            }
+            if (!is_array($entry)) {
+                $valid = false;
+                return null;
+            }
+            $url = isset($entry['url']) && is_scalar($entry['url']) ? trim((string)$entry['url']) : '';
+            if ($url === '' || !Enhancement_Plugin::validateHttpUrl($url)) {
+                $valid = false;
+                return null;
+            }
+            $item = array('url' => $url);
+            if (isset($entry['type']) && is_scalar($entry['type'])) {
+                $type = trim((string)$entry['type']);
+                if (preg_match('/^[a-zA-Z0-9_\/-]{1,32}$/', $type)) {
+                    $item['type'] = $type;
+                }
+            }
+            foreach (array('name', 'title', 'alt', 'mime') as $textKey) {
+                if (isset($entry[$textKey]) && is_scalar($entry[$textKey])) {
+                    $item[$textKey] = substr(trim((string)$entry[$textKey]), 0, 255);
+                }
+            }
+            foreach (array('width', 'height', 'size') as $intKey) {
+                if (isset($entry[$intKey]) && is_numeric($entry[$intKey]) && (int)$entry[$intKey] >= 0) {
+                    $item[$intKey] = (int)$entry[$intKey];
+                }
+            }
+            $sanitized[] = $item;
+        }
+
+        return empty($sanitized) ? null : json_encode($sanitized, JSON_UNESCAPED_UNICODE);
     }
 
     private function getBearerToken(): ?string
@@ -75,9 +224,23 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
 
     private function listing()
     {
-        Enhancement_Plugin::ensureMomentsTable();
+        $incomingToken = $this->getBearerToken();
+        if ($incomingToken !== null) {
+            if (!$this->updateAuthFailures(false)) {
+                $this->fail(429, _t('尝试次数过多，请稍后再试'));
+                return;
+            }
+            if (!$this->validateToken($incomingToken)) {
+                $this->updateAuthFailures(true);
+                $this->fail(403, _t('Token 无效'));
+                return;
+            }
+            $showAll = true;
+        } else {
+            $showAll = false;
+        }
 
-        $showAll = $this->validateToken($this->getBearerToken());
+        Enhancement_Plugin::ensureMomentsTable();
 
         $limit = intval($this->request->get('limit', 20));
         $limit = $limit <= 0 ? 20 : min(100, $limit);
@@ -103,10 +266,12 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
                         ->offset($offset);
                     $rows = $this->db->fetchAll($fallbackSql);
                 } catch (Exception $e2) {
+                    $this->sendPrivacyHeaders();
                     $this->response->throwJson(array());
                     return;
                 }
             } else {
+                $this->sendPrivacyHeaders();
                 $this->response->throwJson(array());
                 return;
             }
@@ -169,12 +334,16 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
             );
         }
 
+        $this->sendPrivacyHeaders();
         $this->response->throwJson($items);
     }
 
     private function createMoment()
     {
-        Enhancement_Plugin::ensureMomentsTable();
+        if (!$this->updateAuthFailures(false)) {
+            $this->fail(429, _t('尝试次数过多，请稍后再试'));
+            return;
+        }
 
         $token = $this->configuredToken();
 
@@ -191,9 +360,12 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
         }
 
         if (!$this->validateToken($incomingToken)) {
+            $this->updateAuthFailures(true);
             $this->fail(403, _t('Token 无效'));
             return;
         }
+
+        Enhancement_Plugin::ensureMomentsTable();
 
         $payload = $this->request->get('@json');
         if (is_array($payload)) {
@@ -218,14 +390,24 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
             $locationAddressValue = $this->request->get('location_address', $this->request->get('address'));
         }
 
+        if (!is_scalar($content) && $content !== null) {
+            $this->fail(400, _t('内容格式无效'));
+            return;
+        }
+
         $content = trim((string)$content);
         if ($content === '') {
             $this->fail(400, _t('内容不能为空'));
             return;
         }
 
-        $tags = $this->encodeList($tagsValue);
-        $media = $this->encodeList($mediaValue);
+        $tags = $this->encodeTags($tagsValue);
+        $mediaValid = true;
+        $media = $this->sanitizeMedia($mediaValue, $mediaValid);
+        if (!$mediaValid) {
+            $this->fail(400, _t('媒体参数格式无效'));
+            return;
+        }
         if ($media === null) {
             $cleanedContent = $content;
             $mediaItems = Enhancement_Plugin::extractMediaFromContent($content, $cleanedContent);
@@ -236,8 +418,10 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
         }
 
         $created = $this->options->time;
-        if ($createdValue !== null && $createdValue !== '') {
-            if (is_numeric($createdValue)) {
+        if ($createdValue !== null && $createdValue !== '' && (is_scalar($createdValue))) {
+            $isCompactCalendarDate = is_string($createdValue)
+                && preg_match('/^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:\d{6})?$/', trim($createdValue)) === 1;
+            if (!$isCompactCalendarDate && is_numeric($createdValue)) {
                 $created = intval($createdValue);
             } else {
                 $offset = (int)$this->options->timezone;
@@ -279,6 +463,7 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
             return;
         }
 
+        $this->sendPrivacyHeaders();
         $this->response->throwJson(array(
             'success' => true,
             'id' => (string)$mid

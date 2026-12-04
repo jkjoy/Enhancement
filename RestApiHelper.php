@@ -58,8 +58,35 @@ class Enhancement_RestApiHelper
             return;
         }
 
+        $routes = self::routes();
         $registered = Typecho_Widget::widget('Widget_Options')->routingTable;
-        foreach (self::routes() as $name => $route) {
+        $registered = is_array($registered) ? $registered : array();
+
+        $needsUpdate = false;
+        foreach ($routes as $name => $route) {
+            if (!isset($registered[$name]) || $registered[$name] != $route) {
+                $needsUpdate = true;
+                break;
+            }
+        }
+        if (!$needsUpdate) {
+            return;
+        }
+
+        if (method_exists('Helper', 'setOption')) {
+            if (isset($registered[0])) {
+                unset($registered[0]);
+            }
+            $prefix = array();
+            foreach ($routes as $name => $route) {
+                unset($registered[$name]);
+                $prefix[$name] = $route;
+            }
+            Helper::setOption('routingTable', array_merge($prefix, $registered));
+            return;
+        }
+
+        foreach ($routes as $name => $route) {
             if (!isset($registered[$name]) || $registered[$name] != $route) {
                 Helper::addRoute($name, $route['url'], $route['widget'], $route['action']);
             }
@@ -68,8 +95,33 @@ class Enhancement_RestApiHelper
 
     public static function removeRoutes()
     {
+        $routes = self::routes();
         $registered = Typecho_Widget::widget('Widget_Options')->routingTable;
-        foreach (self::routes() as $name => $route) {
+        $registered = is_array($registered) ? $registered : array();
+
+        $needsRemoval = false;
+        foreach ($routes as $name => $route) {
+            if (isset($registered[$name])) {
+                $needsRemoval = true;
+                break;
+            }
+        }
+        if (!$needsRemoval) {
+            return;
+        }
+
+        if (method_exists('Helper', 'setOption')) {
+            if (isset($registered[0])) {
+                unset($registered[0]);
+            }
+            foreach ($routes as $name => $route) {
+                unset($registered[$name]);
+            }
+            Helper::setOption('routingTable', $registered);
+            return;
+        }
+
+        foreach ($routes as $name => $route) {
             if (isset($registered[$name])) {
                 Helper::removeRoute($name);
             }

@@ -9,6 +9,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
 class Enhancement_S3Upload_S3Client
 {
     private static $instance = null;
+    private static $instanceSignature = '';
     private $settings = null;
     private $endpoint = '';
     private $bucket = '';
@@ -16,9 +17,9 @@ class Enhancement_S3Upload_S3Client
     private $accessKey = '';
     private $secretKey = '';
 
-    private function __construct()
+    private function __construct($settings = null)
     {
-        $this->settings = Enhancement_Plugin::runtimeSettings();
+        $this->settings = $settings !== null ? $settings : Enhancement_Plugin::runtimeSettings();
         $this->endpoint = $this->normalizeHost(isset($this->settings->s3_endpoint) ? (string)$this->settings->s3_endpoint : '');
         $this->bucket = trim((string)(isset($this->settings->s3_bucket) ? $this->settings->s3_bucket : ''));
         $this->region = trim((string)(isset($this->settings->s3_region) ? $this->settings->s3_region : 'us-east-1'));
@@ -26,10 +27,28 @@ class Enhancement_S3Upload_S3Client
         $this->secretKey = trim((string)(isset($this->settings->s3_secret_key) ? $this->settings->s3_secret_key : ''));
     }
 
+    private static function settingsSignature($settings): string
+    {
+        return hash('sha256', json_encode(array(
+            isset($settings->s3_endpoint) ? (string)$settings->s3_endpoint : '',
+            isset($settings->s3_bucket) ? (string)$settings->s3_bucket : '',
+            isset($settings->s3_region) ? (string)$settings->s3_region : '',
+            isset($settings->s3_access_key) ? (string)$settings->s3_access_key : '',
+            isset($settings->s3_secret_key) ? (string)$settings->s3_secret_key : '',
+            isset($settings->s3_custom_domain) ? (string)$settings->s3_custom_domain : '',
+            isset($settings->s3_use_https) ? (string)$settings->s3_use_https : '',
+            isset($settings->s3_url_style) ? (string)$settings->s3_url_style : '',
+            isset($settings->s3_custom_path) ? (string)$settings->s3_custom_path : '',
+        )));
+    }
+
     public static function getInstance()
     {
-        if (self::$instance === null) {
-            self::$instance = new self();
+        $settings = Enhancement_Plugin::runtimeSettings();
+        $signature = self::settingsSignature($settings);
+        if (self::$instance === null || self::$instanceSignature !== $signature) {
+            self::$instance = new self($settings);
+            self::$instanceSignature = $signature;
         }
         return self::$instance;
     }
@@ -446,7 +465,7 @@ class Enhancement_S3Upload_S3Client
 
         $date = new Typecho_Date();
         $path = $date->year . '/' . $date->month;
-        $name = sprintf('%u', crc32(uniqid((string)mt_rand(), true)));
+        $name = bin2hex(random_bytes(8));
         if ($ext !== '') {
             $name .= '.' . $ext;
         }

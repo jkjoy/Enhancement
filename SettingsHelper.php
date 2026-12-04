@@ -393,6 +393,97 @@ class Enhancement_SettingsHelper
         return self::configObjectFromSettings(self::normalizeSmtpAlias(self::decodePluginConfigValue($optionValue)));
     }
 
+    public static function httpStatusCode($statusCode): int
+    {
+        $statusCode = intval($statusCode);
+        if ($statusCode === 429) {
+            foreach (array('Typecho_Response', 'Typecho\\Response') as $responseClass) {
+                if (!class_exists($responseClass, false)) {
+                    continue;
+                }
+                try {
+                    $codes = (new ReflectionClass($responseClass))->getConstant('HTTP_CODE');
+                    if (is_array($codes) && !array_key_exists(429, $codes)) {
+                        return 403;
+                    }
+                } catch (Throwable $e) {
+                }
+            }
+        }
+        return $statusCode;
+    }
+
+    public static function getInternalOption($db, string $name, $default = null)
+    {
+        if (!$db || $name === '') {
+            return $default;
+        }
+        try {
+            $row = $db->fetchRow(
+                $db->select('value')
+                    ->from('table.options')
+                    ->where('name = ?', $name)
+                    ->where('user = ?', 0)
+                    ->limit(1)
+            );
+            if (is_array($row) && array_key_exists('value', $row)) {
+                return $row['value'];
+            }
+        } catch (Exception $e) {
+        }
+        return $default;
+    }
+
+    public static function setInternalOption($db, string $name, string $value): bool
+    {
+        if (!$db || $name === '') {
+            return false;
+        }
+        try {
+            $existing = $db->fetchRow(
+                $db->select('name')
+                    ->from('table.options')
+                    ->where('name = ?', $name)
+                    ->where('user = ?', 0)
+                    ->limit(1)
+            );
+            if ($existing) {
+                $db->query(
+                    $db->update('table.options')
+                        ->rows(array('value' => $value))
+                        ->where('name = ?', $name)
+                        ->where('user = ?', 0)
+                );
+            } else {
+                $db->query(
+                    $db->insert('table.options')->rows(array(
+                        'name' => $name,
+                        'user' => 0,
+                        'value' => $value
+                    ))
+                );
+            }
+            return true;
+        } catch (Exception $e) {
+            return false;
+        }
+    }
+
+    public static function deleteInternalOption($db, string $name): void
+    {
+        if (!$db || $name === '') {
+            return;
+        }
+        try {
+            $db->query(
+                $db->delete('table.options')
+                    ->where('name = ?', $name)
+                    ->where('user = ?', 0)
+            );
+        } catch (Exception $e) {
+        }
+    }
+
     private static function configObjectFromSettings(array $settings)
     {
         if (class_exists('Typecho_Config')) {

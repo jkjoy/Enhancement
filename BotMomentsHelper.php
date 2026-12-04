@@ -70,10 +70,45 @@ class Enhancement_BotMomentsHelper
             'body' => trim($match[2]), 'status' => strpos($match[1], '私密') === 0 ? 'private' : 'public');
     }
 
+    private static function ensureBotTables($db): void
+    {
+        static $ready = false;
+        if ($ready) {
+            return;
+        }
+        $ready = true;
+        $prefix = $db->getPrefix();
+        $isMysql = stripos((string)$db->getAdapterName(), 'mysql') !== false;
+        $charset = $isMysql && class_exists('Enhancement_LifecycleHelper')
+            ? Enhancement_LifecycleHelper::resolveMysqlCharset($db)
+            : 'utf8mb4';
+        $suffix = $isMysql ? (' ENGINE=InnoDB DEFAULT CHARSET=' . $charset) : '';
+
+        $draftsTable = $prefix . 'bot_moment_drafts';
+        $receiptsTable = $prefix . 'bot_moments_receipts';
+        $db->query('CREATE TABLE IF NOT EXISTS ' . $draftsTable . ' (scope_id VARCHAR(64) PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)' . $suffix, Typecho_Db::WRITE);
+        $db->query(
+            'CREATE TABLE IF NOT EXISTS ' . $receiptsTable
+            . ' (request_id VARCHAR(64) PRIMARY KEY, fingerprint VARCHAR(64) NOT NULL, result TEXT, created INTEGER NOT NULL'
+            . ($isMysql ? ', KEY idx_receipts_created (created)' : '')
+            . ')' . $suffix,
+            Typecho_Db::WRITE
+        );
+        if (!$isMysql) {
+            $isSqliteOrPgsql = stripos((string)$db->getAdapterName(), 'sqlite') !== false || stripos((string)$db->getAdapterName(), 'pgsql') !== false;
+            if ($isSqliteOrPgsql) {
+                try {
+                    $db->query('CREATE INDEX IF NOT EXISTS ' . $prefix . 'idx_bot_receipts_created ON ' . $receiptsTable . ' (created)', Typecho_Db::WRITE);
+                } catch (Exception $e) {
+                }
+            }
+        }
+    }
+
     private static function draftRow($db, string $scope): ?array
     {
+        self::ensureBotTables($db);
         $table = $db->getPrefix() . 'bot_moment_drafts';
-        $db->query('CREATE TABLE IF NOT EXISTS ' . $table . ' (scope_id VARCHAR(64) PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)', Typecho_Db::WRITE);
         $row = $db->fetchRow($db->select()->from($table)->where('scope_id = ?', $scope)->limit(1));
         return $row ?: null;
     }
@@ -275,9 +310,11 @@ class Enhancement_BotMomentsHelper
             // Ordinary pictures never create a moment or a draft by themselves.
             if (($command === null && !$draft) || ($draft && $timestamp < (int)($draft['created'] ?? 0))) { return null; }
         }
+        self::ensureBotTables($db);
         $table = $db->getPrefix() . 'bot_moments_receipts';
-        $db->query('CREATE TABLE IF NOT EXISTS ' . $table . ' (request_id VARCHAR(64) PRIMARY KEY, fingerprint VARCHAR(64) NOT NULL, result TEXT, created INTEGER NOT NULL)', Typecho_Db::WRITE);
-        $db->query($db->delete($table)->where('created < ?', time() - 30 * 86400));
+        if (mt_rand(1, 20) === 1) {
+            $db->query($db->delete($table)->where('created < ?', time() - 30 * 86400));
+        }
         $requestId = hash('sha256', $channel . "\n" . $message['account'] . "\n" . $id);
         $fingerprintParts = array($message['sender'], $message['conversation'], $text, $timestamp);
         if (!empty($attachments)) { $fingerprintParts[] = $attachments; }

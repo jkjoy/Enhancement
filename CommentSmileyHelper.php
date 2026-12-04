@@ -73,13 +73,20 @@ class Enhancement_CommentSmileyHelper
             return $text;
         }
 
-        $replaceMap = array();
-        foreach (self::items() as $item) {
-            $replaceMap[$item['code']] = '<img class="biaoqing enhancement-smiley" width="20" height="20" src="'
-                . htmlspecialchars($item['image'], ENT_QUOTES, 'UTF-8') . '" alt="'
-                . htmlspecialchars($item['code'], ENT_QUOTES, 'UTF-8') . '" title="'
-                . htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8') . '" />';
+        static $mapCache = array();
+        $cacheKey = self::baseUrl();
+        if (!isset($mapCache[$cacheKey])) {
+            $replaceMap = array();
+            foreach (self::items() as $item) {
+                $replaceMap[$item['code']] = '<img class="biaoqing enhancement-smiley" width="20" height="20" src="'
+                    . htmlspecialchars($item['image'], ENT_QUOTES, 'UTF-8') . '" alt="'
+                    . htmlspecialchars($item['code'], ENT_QUOTES, 'UTF-8') . '" title="'
+                    . htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8') . '" />';
+            }
+            $mapCache[$cacheKey] = $replaceMap;
         }
+
+        $replaceMap = $mapCache[$cacheKey];
 
         // strtr() always prefers the longest matching code, e.g. :loveyou: over :love:.
         return empty($replaceMap) ? $text : strtr($text, $replaceMap);

@@ -199,7 +199,13 @@ class Enhancement_S3Helper
 
     private static function persistPluginHandles(array $plugins)
     {
-        $value = json_encode($plugins);
+        if (class_exists('Enhancement_LifecycleHelper')) {
+            $value = Enhancement_LifecycleHelper::encodeCorePluginsOption($plugins);
+        } elseif (class_exists('\\Typecho\\Plugin', false)) {
+            $value = json_encode($plugins);
+        } else {
+            $value = @serialize($plugins);
+        }
         if (!is_string($value) || $value === '') {
             return;
         }

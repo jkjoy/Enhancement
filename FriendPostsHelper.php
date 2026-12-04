@@ -149,10 +149,14 @@ class Enhancement_FriendPostsHelper
         }
         $friends = self::friends($settings);
         $jobs = array();
+        $targetLid = (int)$lid;
         foreach ($friends as $friend) {
+            if ($targetLid > 0 && (int)$friend['lid'] !== $targetLid) {
+                continue;
+            }
             $file = self::cacheFile($friend);
             $cache = self::readCache($file);
-            if ((int)$lid > 0 ? $friend['lid'] === (int)$lid : self::isDue($cache, $settings)) {
+            if ($targetLid > 0 || self::isDue($cache, $settings)) {
                 $jobs[] = array('friend' => $friend, 'file' => $file, 'cache' => $cache);
             }
         }

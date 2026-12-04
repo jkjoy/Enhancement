@@ -22,14 +22,22 @@ class Enhancement_GoRedirectHelper
 
     public static function parseGoRedirectWhitelist(): array
     {
+        static $cachedRaw = null;
+        static $cachedDomains = array();
+
         $settings = self::settings();
         $raw = isset($settings->go_redirect_whitelist) ? (string)$settings->go_redirect_whitelist : '';
         if ($raw === '') {
             return array();
         }
+        if ($cachedRaw === $raw) {
+            return $cachedDomains;
+        }
 
         $parts = preg_split('/[\r\n,，;；\s]+/u', $raw, -1, PREG_SPLIT_NO_EMPTY);
         if (!is_array($parts) || empty($parts)) {
+            $cachedRaw = $raw;
+            $cachedDomains = array();
             return array();
         }
 
@@ -59,7 +67,9 @@ class Enhancement_GoRedirectHelper
             $domains[$domain] = true;
         }
 
-        return array_keys($domains);
+        $cachedRaw = $raw;
+        $cachedDomains = array_keys($domains);
+        return $cachedDomains;
     }
 
     public static function isWhitelistedHost($host): bool
@@ -126,6 +136,9 @@ class Enhancement_GoRedirectHelper
                 strpos($url, '#') !== 0 &&
                 strpos($url, '/') !== 0 &&
                 strpos($url, '?') !== 0 &&
+                strpos($url, './') !== 0 &&
+                strpos($url, '../') !== 0 &&
+                !preg_match('/^[^.\s\/\?#:]+\.(?:html?|php|aspx?|jsp|cgi|txt|md|xml|json|rss|atom|pdf|zip|rar|7z|gz|tar|png|jpe?g|gif|webp|svg|ico|bmp|css|js|map|woff2?|ttf|eot|mp[34]|webm|ogg|wav)(?:[?#].*)?$/i', $url) &&
                 preg_match('/^[^\s\/\?#]+\.[^\s\/\?#]+(?:[\/\?#].*)?$/', $url)
             ) {
                 $url = 'http://' . $url;
@@ -204,6 +217,20 @@ class Enhancement_GoRedirectHelper
         if (strpos($href, $goBase) === 0) {
             $token = (string)substr($href, strlen($goBase));
         } else {
+            $hrefHost = parse_url($href, PHP_URL_HOST);
+            if (is_string($hrefHost) && $hrefHost !== '') {
+                $goHost = parse_url($goBase, PHP_URL_HOST);
+                $siteHost = parse_url(isset($options->siteUrl) ? (string)$options->siteUrl : '', PHP_URL_HOST);
+                $normalizedHrefHost = self::normalizeHost($hrefHost);
+                $normalizedGoHost = self::normalizeHost($goHost);
+                $normalizedSiteHost = self::normalizeHost($siteHost);
+                $sameHost = ($normalizedGoHost !== '' && $normalizedHrefHost === $normalizedGoHost)
+                    || ($normalizedSiteHost !== '' && $normalizedHrefHost === $normalizedSiteHost);
+                if (!$sameHost) {
+                    return '';
+                }
+            }
+
             $goPath = (string)parse_url($goBase, PHP_URL_PATH);
             $hrefPath = parse_url($href, PHP_URL_PATH);
             if (!is_string($hrefPath) || $hrefPath === '') {
@@ -327,17 +354,31 @@ class Enhancement_GoRedirectHelper
             $limit = 500;
         }
 
+        if (!class_exists('Enhancement_SettingsHelper') && is_file(__DIR__ . '/SettingsHelper.php')) {
+            require_once __DIR__ . '/SettingsHelper.php';
+        }
+        $cleanOptionName = 'enh:legacy_go_clean';
+
         try {
             $db = Typecho_Db::get();
+            if (class_exists('Enhancement_SettingsHelper')
+                && Enhancement_SettingsHelper::getInternalOption($db, $cleanOptionName) === '1') {
+                return;
+            }
+
             $rows = $db->fetchAll(
                 $db->select('coid', 'url')
                     ->from('table.comments')
                     ->where('url <> ?', '')
+                    ->where('url LIKE ?', '%/go/%')
                     ->order('coid', Typecho_Db::SORT_DESC)
                     ->limit($limit)
             );
 
             if (!is_array($rows) || empty($rows)) {
+                if (class_exists('Enhancement_SettingsHelper')) {
+                    Enhancement_SettingsHelper::setInternalOption($db, $cleanOptionName, '1');
+                }
                 return;
             }
 
@@ -362,6 +403,10 @@ class Enhancement_GoRedirectHelper
                         ->rows(array('url' => $originUrl))
                         ->where('coid = ?', $coid)
                 );
+            }
+
+            if (count($rows) < $limit && class_exists('Enhancement_SettingsHelper')) {
+                Enhancement_SettingsHelper::setInternalOption($db, $cleanOptionName, '1');
             }
         } catch (Exception $e) {
         }
@@ -461,7 +506,7 @@ class Enhancement_GoRedirectHelper
         );
     }
 
-    private static function mapAnchors($content, array $fallback, callable $each)
+    private static function mapAnchors($content, callable $fallback, callable $each)
     {
         if (!is_string($content) || $content === '' || stripos($content, '<a') === false) {
             return $content;
@@ -501,20 +546,107 @@ class Enhancement_GoRedirectHelper
         return str_replace('<?xml encoding="UTF-8">', '', $result);
     }
 
+    private static function applyGoRedirectToAnchor(DOMElement $link): void
+    {
+        $className = strtolower(trim((string)$link->getAttribute('class')));
+        if ($className !== '' && strpos($className, 'enhancement-') !== false) {
+            return;
+        }
+
+        $href = trim((string)$link->getAttribute('href'));
+        $targetUrl = self::convertExternalUrlToGo($href);
+        if ($targetUrl !== '' && $targetUrl !== $href) {
+            $link->setAttribute('href', $targetUrl);
+        }
+    }
+
+    private static function applyBlankTargetToAnchor(DOMElement $link): void
+    {
+        if (!self::shouldAddBlankTarget((string)$link->getAttribute('href'))) {
+            return;
+        }
+        $link->setAttribute('target', '_blank');
+        $existingRel = trim((string)$link->getAttribute('rel'));
+        $rels = preg_split('/\s+/', strtolower($existingRel), -1, PREG_SPLIT_NO_EMPTY);
+        $rels = is_array($rels) ? $rels : array();
+        if (!in_array('noopener', $rels, true)) {
+            $rels[] = 'noopener';
+        }
+        if (!in_array('noreferrer', $rels, true)) {
+            $rels[] = 'noreferrer';
+        }
+        $link->setAttribute('rel', implode(' ', $rels));
+    }
+
+    public static function processLinks($content, $applyGo = true, $applyBlank = false)
+    {
+        if (!$applyGo && !$applyBlank) {
+            return $content;
+        }
+
+        $fallback = static function ($html) use ($applyGo, $applyBlank) {
+            if ($applyGo) {
+                $html = self::rewriteExternalLinksByRegex($html);
+            }
+            if ($applyBlank) {
+                $html = self::appendBlankTargetByRegex($html);
+            }
+            return $html;
+        };
+
+        return self::mapAnchors($content, $fallback, static function ($link) use ($applyGo, $applyBlank) {
+            if ($applyGo) {
+                self::applyGoRedirectToAnchor($link);
+            }
+            if ($applyBlank) {
+                self::applyBlankTargetToAnchor($link);
+            }
+        });
+    }
+
     public static function rewriteExternalLinks($content)
     {
         return self::mapAnchors($content, array(__CLASS__, 'rewriteExternalLinksByRegex'), function ($link) {
-            $className = strtolower(trim((string)$link->getAttribute('class')));
-            if ($className !== '' && strpos($className, 'enhancement-') !== false) {
-                return;
-            }
-
-            $href = trim((string)$link->getAttribute('href'));
-            $targetUrl = self::convertExternalUrlToGo($href);
-            if ($targetUrl !== '' && $targetUrl !== $href) {
-                $link->setAttribute('href', $targetUrl);
-            }
+            self::applyGoRedirectToAnchor($link);
         });
+    }
+
+    private static function shouldAddBlankTarget($href): bool
+    {
+        $href = trim(html_entity_decode((string)$href, ENT_QUOTES, 'UTF-8'));
+        if ($href === '') {
+            return false;
+        }
+
+        $lower = strtolower($href);
+        if (strpos($lower, '#') === 0 || strpos($lower, 'javascript:') === 0
+            || strpos($lower, 'mailto:') === 0 || strpos($lower, 'tel:') === 0
+            || strpos($lower, 'data:') === 0) {
+            return false;
+        }
+
+        if (self::decodeGoRedirectUrl($href) !== '') {
+            return true;
+        }
+
+        $normalized = self::normalizeExternalUrl($href);
+        if ($normalized === '' || strpos($normalized, '/') === 0 || strpos($normalized, '?') === 0 || strpos($normalized, '#') === 0) {
+            return false;
+        }
+
+        $parsed = @parse_url($normalized);
+        if (!is_array($parsed)) {
+            return false;
+        }
+        $scheme = isset($parsed['scheme']) ? strtolower((string)$parsed['scheme']) : '';
+        $host = isset($parsed['host']) ? self::normalizeHost($parsed['host']) : '';
+        if (!in_array($scheme, array('http', 'https'), true) || $host === '') {
+            return false;
+        }
+
+        $options = Typecho_Widget::widget('Widget_Options');
+        $siteHost = self::normalizeHost(parse_url(isset($options->siteUrl) ? (string)$options->siteUrl : '', PHP_URL_HOST));
+        return $siteHost === '' || $host !== $siteHost;
     }
 
     public static function appendBlankTargetByRegex($content)
@@ -523,15 +655,30 @@ class Enhancement_GoRedirectHelper
             '/<a\s+[^>]*>/i',
             function ($matches) {
                 $tag = self::normalizeAnchorTagSpacing($matches[0]);
-                if (preg_match('/\btarget\s*=\s*["\"][^"\"]*["\"]/i', $tag)) {
-                    $tag = preg_replace('/\btarget\s*=\s*["\"][^"\"]*["\"]/i', 'target="_blank"', $tag, 1);
+                if (preg_match('/\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>"\']+))/i', $tag, $hrefMatch)) {
+                    $href = '';
+                    for ($index = 1; $index <= 3; $index++) {
+                        if (isset($hrefMatch[$index]) && $hrefMatch[$index] !== '') {
+                            $href = $hrefMatch[$index];
+                            break;
+                        }
+                    }
+                    if (!self::shouldAddBlankTarget($href)) {
+                        return $tag;
+                    }
+                } else {
+                    return $tag;
+                }
+
+                if (preg_match('/\btarget\s*=\s*"[^"]*"/i', $tag)) {
+                    $tag = preg_replace('/\btarget\s*=\s*"[^"]*"/i', 'target="_blank"', $tag, 1);
                 } elseif (preg_match('/\btarget\s*=\s*\'[^\']*\'/i', $tag)) {
                     $tag = preg_replace('/\btarget\s*=\s*\'[^\']*\'/i', 'target="_blank"', $tag, 1);
                 } else {
                     $tag = preg_replace('/>$/', ' target="_blank">', $tag, 1);
                 }
 
-                if (preg_match('/\brel\s*=\s*["\"]([^"\"]*)["\"]/i', $tag, $relMatch) || preg_match('/\brel\s*=\s*\'([^\']*)\'/i', $tag, $relMatch)) {
+                if (preg_match('/\brel\s*=\s*"([^"]*)"/i', $tag, $relMatch) || preg_match('/\brel\s*=\s*\'([^\']*)\'/i', $tag, $relMatch)) {
                     $rels = preg_split('/\s+/', strtolower(trim(isset($relMatch[1]) ? $relMatch[1] : '')), -1, PREG_SPLIT_NO_EMPTY);
                     $rels = is_array($rels) ? $rels : array();
                     if (!in_array('noopener', $rels, true)) {
@@ -542,9 +689,9 @@ class Enhancement_GoRedirectHelper
                     }
                     $relValue = 'rel="' . implode(' ', $rels) . '"';
                     $tagBeforeRelReplace = $tag;
-                    $tag = preg_replace('/\brel\s*=\s*["\"]([^"\"]*)["\"]/i', $relValue, $tag, 1);
+                    $tag = preg_replace('/\brel\s*=\s*"[^"]*"/i', $relValue, $tag, 1);
                     if ($tag === $tagBeforeRelReplace) {
-                        $tag = preg_replace('/\brel\s*=\s*\'([^\']*)\'/i', 'rel="' . implode(' ', $rels) . '"', $tag, 1);
+                        $tag = preg_replace('/\brel\s*=\s*\'[^\']*\'/i', 'rel="' . implode(' ', $rels) . '"', $tag, 1);
                     }
                 } else {
                     $tag = preg_replace('/>$/', ' rel="noopener noreferrer">', $tag, 1);
@@ -559,17 +706,7 @@ class Enhancement_GoRedirectHelper
     public static function addBlankTarget($content)
     {
         return self::mapAnchors($content, array(__CLASS__, 'appendBlankTargetByRegex'), function ($link) {
-            $link->setAttribute('target', '_blank');
-            $existingRel = trim((string)$link->getAttribute('rel'));
-            $rels = preg_split('/\s+/', strtolower($existingRel), -1, PREG_SPLIT_NO_EMPTY);
-            $rels = is_array($rels) ? $rels : array();
-            if (!in_array('noopener', $rels, true)) {
-                $rels[] = 'noopener';
-            }
-            if (!in_array('noreferrer', $rels, true)) {
-                $rels[] = 'noreferrer';
-            }
-            $link->setAttribute('rel', implode(' ', $rels));
+            self::applyBlankTargetToAnchor($link);
         });
     }
 }

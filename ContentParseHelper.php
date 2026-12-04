@@ -30,16 +30,19 @@ class Enhancement_ContentParseHelper
         }
 
         $protectedBlocks = array();
-        $placeholderPrefix = 'enhancement-protected-code-' . sha1($text) . '-';
-        $protectedText = preg_replace_callback(
-            '/(<pre\b[^>]*>[\s\S]*?<\/pre\s*>|<code\b[^>]*>[\s\S]*?<\/code\s*>)/i',
-            function ($matches) use (&$protectedBlocks, $placeholderPrefix) {
-                $placeholder = '<!--' . $placeholderPrefix . count($protectedBlocks) . '-->';
-                $protectedBlocks[$placeholder] = $matches[0];
-                return $placeholder;
-            },
-            $text
-        );
+        $protectedText = $text;
+        if (stripos($text, '<pre') !== false || stripos($text, '<code') !== false) {
+            $placeholderPrefix = 'enhancement-protected-code-' . sha1($text) . '-';
+            $protectedText = preg_replace_callback(
+                '/(<pre\b[^>]*>[\s\S]*?<\/pre\s*>|<code\b[^>]*>[\s\S]*?<\/code\s*>)/i',
+                function ($matches) use (&$protectedBlocks, $placeholderPrefix) {
+                    $placeholder = '<!--' . $placeholderPrefix . count($protectedBlocks) . '-->';
+                    $protectedBlocks[$placeholder] = $matches[0];
+                    return $placeholder;
+                },
+                $text
+            );
+        }
         if (!is_string($protectedText)) {
             return self::parseSegment($text, $widget, $isContentWidget, $isCommentWidget);
         }
@@ -51,11 +54,13 @@ class Enhancement_ContentParseHelper
 
     private static function parseSegment($text, $widget, $isContentWidget, $isCommentWidget)
     {
-        $text = preg_replace_callback(
-            "/<(?:links|enhancement)\\s*(\\d*)\\s*(\\w*)\\s*(\\d*)>\\s*(.*?)\\s*<\\/(?:links|enhancement)>/is",
-            array('Enhancement_Plugin', 'parseCallback'),
-            $text ? $text : ''
-        );
+        if (stripos($text, '<links') !== false || stripos($text, '<enhancement') !== false) {
+            $text = preg_replace_callback(
+                "/<(?:links|enhancement)\\s*(\\d*)\\s*(\\w*)\\s*(\\d*)>\\s*(.*?)\\s*<\\/(?:links|enhancement)>/is",
+                array('Enhancement_Plugin', 'parseCallback'),
+                $text ? $text : ''
+            );
+        }
 
         if ($isContentWidget && Enhancement_Plugin::videoParserEnabled()) {
             $text = Enhancement_MediaHelper::replaceVideoLinks($text);
@@ -73,12 +78,10 @@ class Enhancement_ContentParseHelper
             $text = Enhancement_CommentSmileyHelper::parseShortcodes($text);
         }
 
-        $text = Enhancement_GoRedirectHelper::rewriteExternalLinks($text);
-
-        if (Enhancement_Plugin::blankTargetEnabled()) {
-            $text = Enhancement_GoRedirectHelper::addBlankTarget($text);
-        }
-
-        return $text;
+        return Enhancement_GoRedirectHelper::processLinks(
+            $text,
+            true,
+            Enhancement_Plugin::blankTargetEnabled()
+        );
     }
 }

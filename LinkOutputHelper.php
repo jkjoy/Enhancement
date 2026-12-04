@@ -30,7 +30,7 @@ class Enhancement_LinkOutputHelper
             Typecho_Common::url('usr/plugins/Enhancement/nopic.png', $options->siteUrl)
         );
 
-        $sql = $db->select()->from($prefix . 'links');
+        $sql = $db->select()->from($prefix . 'links')->where('state = ?', 1);
         if ($sort) {
             $sql = $sql->where('sort=?', $sort);
         }

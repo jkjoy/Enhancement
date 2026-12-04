@@ -56,8 +56,6 @@ class Enhancement_CommentNotifierHelper
 
     public static function mark($comment, $edit, $status)
     {
-        Enhancement_Plugin::commentByQQMark($comment, $edit, $status);
-
         $plugin = self::settings();
         if (!self::notifierEnabled($plugin)) {
             return;
@@ -79,7 +77,10 @@ class Enhancement_CommentNotifierHelper
                 self::sendMail($edit, array($adminRecipient), 0);
             }
 
-            if (empty($recipients[0]['mail']) || $recipients[0]['mail'] == $edit->mail || $recipients[0]['mail'] == $from) {
+            $recipientMail = isset($recipients[0]['mail']) ? trim((string)$recipients[0]['mail']) : '';
+            if ($recipientMail === '' || strcasecmp($recipientMail, trim((string)$edit->mail)) === 0
+                || (!empty($adminRecipient['mail']) && strcasecmp($recipientMail, trim((string)$adminRecipient['mail'])) === 0)
+                || strcasecmp($recipientMail, trim((string)$from)) === 0) {
                 return;
             }
 
@@ -116,6 +117,11 @@ class Enhancement_CommentNotifierHelper
             $adminRecipient = self::getAdminRecipient($plugin);
             if (!empty($adminRecipient)) {
                 self::sendMail($comment, array($adminRecipient), 0);
+                $adminMail = trim((string)$adminRecipient['mail']);
+                $recipients = array_values(array_filter($recipients, static function ($recipient) use ($adminMail) {
+                    $mail = isset($recipient['mail']) ? trim((string)$recipient['mail']) : '';
+                    return $mail !== '' && strcasecmp($mail, $adminMail) !== 0;
+                }));
             }
 
             self::sendMail($comment, $recipients, $type);
@@ -309,8 +315,8 @@ class Enhancement_CommentNotifierHelper
         } catch (Exception $e) {
         }
 
-        if (isset($plugin->biaoqing) && is_callable($plugin->biaoqing)) {
-            $parseBiaoQing = $plugin->biaoqing;
+        if (isset($plugin->biaoqing) && self::isAllowedBiaoqingCallback($plugin->biaoqing)) {
+            $parseBiaoQing = trim((string)$plugin->biaoqing);
             $commentText = $parseBiaoQing($commentText);
             $Ptext = $parseBiaoQing($Ptext);
         }
@@ -361,6 +367,21 @@ class Enhancement_CommentNotifierHelper
         } catch (RuntimeException $error) {
             return Enhancement_CommentNotifier_TemplateHelper::read('default', $template);
         }
+    }
+
+    private static function isAllowedBiaoqingCallback($callback): bool
+    {
+        if (!is_string($callback)) {
+            return false;
+        }
+        $callback = trim($callback);
+        if ($callback === '' || preg_match('/^[a-zA-Z_\\\\][a-zA-Z0-9_\\\\]*(?:::[a-zA-Z_][a-zA-Z0-9_]*)?$/', $callback) !== 1) {
+            return false;
+        }
+        if (preg_match('/(?:biaoqing|smiley|smilies|emoji|emotion|owo)/i', $callback) !== 1) {
+            return false;
+        }
+        return is_callable($callback);
     }
 
     public static function configStr(string $key, $default = '', string $method = 'empty'): string

@@ -59,7 +59,7 @@ include 'manage-page-start.php';
                                 <?php foreach ($items as $item): ?>
                                 <tr id="enhancement-<?php echo (int)$item['lid']; ?>">
                                     <td><input type="checkbox" value="<?php echo (int)$item['lid']; ?>" name="lid[]"/></td>
-                                    <td><a href="<?php echo htmlspecialchars($request->makeUriByRequest('lid=' . (int)$item['lid']), ENT_QUOTES, 'UTF-8'); ?>" title="<?php _e('点击编辑'); ?>"><?php echo htmlspecialchars((string)$item['name'], ENT_QUOTES, 'UTF-8'); ?></a>
+                                    <td><a href="<?php echo htmlspecialchars($request->makeUriByRequest('lid=' . (int)$item['lid']), ENT_QUOTES, 'UTF-8'); ?>" title="<?php _e('点击编辑'); ?>"><?php echo htmlspecialchars((string)$item['name'], ENT_QUOTES, 'UTF-8'); ?></a></td>
                                     <td><?php echo htmlspecialchars((string)$item['url'], ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td><?php echo htmlspecialchars((string)$item['sort'], ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td><?php

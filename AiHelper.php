@@ -94,9 +94,11 @@ class Enhancement_AiHelper
         }
 
         $updateMode = isset($settings->ai_summary_update_mode) ? trim((string)$settings->ai_summary_update_mode) : 'empty';
-        $existingSummary = self::readSummaryFieldValue($cid, $fieldName);
-        if (!$force && $updateMode !== 'always' && $existingSummary !== '') {
-            return array('status' => 'skipped', 'message' => 'summary exists');
+        if (!$force && $updateMode !== 'always') {
+            $existingSummary = self::readSummaryFieldValue($cid, $fieldName);
+            if ($existingSummary !== '') {
+                return array('status' => 'skipped', 'message' => 'summary exists');
+            }
         }
 
         $title = '';
@@ -234,7 +236,7 @@ class Enhancement_AiHelper
         );
 
         if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
-            $curlOptions[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+            // Allow dual-stack / IPv6 endpoints natively without forcing IPv4.
         }
 
         curl_setopt_array($ch, $curlOptions);
@@ -503,21 +505,26 @@ class Enhancement_AiHelper
                 return '';
             }
 
+            $query = $db->select('slug')
+                ->from('table.contents')
+                ->where('(slug = ? OR slug LIKE ?)', $baseSlug, $baseSlug . '-%');
+            if ($cid > 0) {
+                $query->where('cid <> ?', $cid);
+            }
+            $rows = $db->fetchAll($query);
+
+            $usedSlugs = array();
+            if (is_array($rows)) {
+                foreach ($rows as $row) {
+                    if (isset($row['slug']) && is_string($row['slug'])) {
+                        $usedSlugs[$row['slug']] = true;
+                    }
+                }
+            }
+
             $resultSlug = $baseSlug;
             $count = 1;
-            while (true) {
-                $query = $db->select(array('COUNT(cid)' => 'num'))
-                    ->from('table.contents')
-                    ->where('slug = ?', $resultSlug);
-                if ($cid > 0) {
-                    $query->where('cid <> ?', $cid);
-                }
-                $exists = $db->fetchObject($query);
-
-                if (!isset($exists->num) || intval($exists->num) <= 0) {
-                    break;
-                }
-
+            while (isset($usedSlugs[$resultSlug])) {
                 $resultSlug = $baseSlug . '-' . $count;
                 $count++;
             }

@@ -207,11 +207,21 @@ trait Enhancement_PublicApiHelper
         }
     }
 
+    private function resolveHttpStatusCode($statusCode)
+    {
+        $statusCode = intval($statusCode);
+        if ($statusCode === 429 && (class_exists('Enhancement_SettingsHelper', false)
+            || (is_file(__DIR__ . '/SettingsHelper.php') && class_exists('Enhancement_SettingsHelper')))) {
+            return Enhancement_SettingsHelper::httpStatusCode($statusCode);
+        }
+        return $statusCode;
+    }
+
     private function metingApiResponseJson($data, $status = 200)
     {
         $this->metingApiDiscardBufferedOutput();
-        $this->response->setStatus(intval($status));
-        $this->response->setContentType('application/json; charset=UTF-8');
+        $this->response->setStatus($this->resolveHttpStatusCode($status));
+        $this->response->setContentType('application/json');
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
@@ -400,7 +410,7 @@ trait Enhancement_PublicApiHelper
             }
             if ($type === 'lrc') {
                 $this->metingApiDiscardBufferedOutput();
-                $this->response->setStatus(200)->setContentType('text/plain; charset=UTF-8');
+                $this->response->setStatus(200)->setContentType('text/plain');
                 echo is_array($parsed) && isset($parsed['lyric']) ? (string)$parsed['lyric'] : '';
                 return;
             }

@@ -33,3 +33,6 @@ CREATE TABLE IF NOT EXISTS `typecho_qq_notify_queue` (
   `created` integer DEFAULT 0,
   `updated` integer DEFAULT 0
 );
+CREATE INDEX IF NOT EXISTS `typecho_idx_links_state_order` ON `typecho_links` (`state`, `order`);
+CREATE INDEX IF NOT EXISTS `typecho_idx_moments_status_mid` ON `typecho_moments` (`status`, `mid`);
+CREATE INDEX IF NOT EXISTS `typecho_idx_qq_status_retries_qid` ON `typecho_qq_notify_queue` (`status`, `retries`, `qid`);

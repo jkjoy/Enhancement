@@ -196,15 +196,13 @@ class Enhancement_ConfigFormHelper
         );
         $form->addInput($turnstileSiteKey->addRule('maxLength', _t('Site Key 最多200个字符'), 200));
 
-        $turnstileSecretKey = new Typecho_Widget_Helper_Form_Element_Text(
+        self::addSecretInput(
+            $form,
             'turnstile_secret_key',
-            null,
-            '',
             _t('Turnstile Secret Key'),
-            _t('Cloudflare 控制台中的私钥（仅服务端校验使用）')
+            _t('Cloudflare 控制台中的私钥（仅服务端校验使用）；保存后不回显，留空保留已保存密钥'),
+            200
         );
-        $turnstileSecretKey->input->setAttribute('autocomplete', 'off');
-        $form->addInput($turnstileSecretKey->addRule('maxLength', _t('Secret Key 最多200个字符'), 200));
 
         self::addToggle($form, 'enable_comment_guard', '0',
             _t('<h3 class="enhancement-title">评论防御</h3><hr/>启用评论防御'),
@@ -294,15 +292,13 @@ class Enhancement_ConfigFormHelper
         );
         $form->addInput($aiSummaryApiUrl->addRule('maxLength', _t('AI API 地址最多500个字符'), 500));
 
-        $aiSummaryApiToken = new Typecho_Widget_Helper_Form_Element_Text(
+        self::addSecretInput(
+            $form,
             'ai_summary_api_token',
-            null,
-            '',
             _t('AI API Token'),
-            _t('用于调用 AI 接口的 Bearer Token')
+            _t('用于调用 AI 接口的 Bearer Token；保存后不回显，留空保留已保存密钥'),
+            300
         );
-        $aiSummaryApiToken->input->setAttribute('autocomplete', 'off');
-        $form->addInput($aiSummaryApiToken->addRule('maxLength', _t('Token 最多300个字符'), 300));
 
         $aiSummaryModel = new Typecho_Widget_Helper_Form_Element_Text(
             'ai_summary_model',
@@ -477,15 +473,14 @@ class Enhancement_ConfigFormHelper
         $smtpFrom->setAttribute('class', 'typecho-option smtp');
         $form->addInput($smtpFrom);
 
-        $smtpPass = new Typecho_Widget_Helper_Form_Element_Text(
+        self::addSecretInput(
+            $form,
             'SMTPPassword',
-            null,
-            null,
             _t('SMTP登录密码'),
-            _t('一般为邮箱登录密码，部分邮箱为授权码')
+            _t('一般为邮箱登录密码，部分邮箱为授权码；保存后不回显，留空保留已保存密码'),
+            0,
+            'typecho-option smtp'
         );
-        $smtpPass->setAttribute('class', 'typecho-option smtp');
-        $form->addInput($smtpPass);
 
         $smtpSecure = new Typecho_Widget_Helper_Form_Element_Radio(
             'SMTPSecure',
@@ -581,15 +576,13 @@ class Enhancement_ConfigFormHelper
         $s3AccessKey->input->setAttribute('autocomplete', 'off');
         $form->addInput($s3AccessKey->addRule('maxLength', _t('Access Key 最多200个字符'), 200));
 
-        $s3SecretKey = new Typecho_Widget_Helper_Form_Element_Text(
+        self::addSecretInput(
+            $form,
             's3_secret_key',
-            null,
-            '',
             _t('Secret Key'),
-            _t('S3 访问密钥密码')
+            _t('S3 访问密钥密码；保存后不回显，留空保留已保存密钥'),
+            300
         );
-        $s3SecretKey->input->setAttribute('autocomplete', 'off');
-        $form->addInput($s3SecretKey->addRule('maxLength', _t('Secret Key 最多300个字符'), 300));
 
         $s3CustomDomain = new Typecho_Widget_Helper_Form_Element_Text(
             's3_custom_domain',
@@ -724,6 +717,32 @@ class Enhancement_ConfigFormHelper
             $placeholder->input->setAttribute('type', 'hidden');
             $form->addInput($placeholder);
         }
+    }
+
+    public static function addSecretInput($form, $name, $label, $description, $maxLength = 0, $rowClass = '')
+    {
+        $secret = new class(
+            $name,
+            null,
+            '',
+            $label,
+            $description
+        ) extends Typecho_Widget_Helper_Form_Element_Password {
+            protected function inputValue($value)
+            {
+                $this->value = '';
+                $this->input->removeAttribute('value');
+            }
+        };
+        $secret->input->setAttribute('autocomplete', 'new-password');
+        if ($rowClass !== '') {
+            $secret->setAttribute('class', $rowClass);
+        }
+        if ($maxLength > 0) {
+            $secret->addRule('maxLength', _t('输入内容最多 %d 个字符', (int)$maxLength), (int)$maxLength);
+        }
+        $form->addInput($secret);
+        return $secret;
     }
 
     private static function addIntegerText($form, $name, $default, $label, $description)

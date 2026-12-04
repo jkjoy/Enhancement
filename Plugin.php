@@ -5,46 +5,26 @@
  * 具体功能包含:插件/主题zip上传,友情链接,朋友文章RSS聚合,瞬间,REST API,网站地图,编辑器增强,站外链接跳转,评论邮件通知,QQ/微信通知,常见视频链接 音乐链接 解析,AI摘要生成等
  * @package Enhancement
  * @author 老孙博客
- * @version 1.13.4
+ * @version 1.13.5
  * @link HTTPS://www.IMSUN.ORG
  * @dependence 14.10.10-*
  */
 
-require_once __DIR__ . '/AttachmentHelper.php';
-require_once __DIR__ . '/AiHelper.php';
-require_once __DIR__ . '/MailHelper.php';
-require_once __DIR__ . '/CommentNotifier/TemplateHelper.php';
-require_once __DIR__ . '/CommentNotifierHelper.php';
-require_once __DIR__ . '/GoRedirectHelper.php';
-require_once __DIR__ . '/MediaHelper.php';
-require_once __DIR__ . '/ShortcodeHelper.php';
-require_once __DIR__ . '/CommentSmileyHelper.php';
-require_once __DIR__ . '/S3Helper.php';
-require_once __DIR__ . '/TurnstileHelper.php';
-require_once __DIR__ . '/CommentGuardHelper.php';
-require_once __DIR__ . '/CommentUiHelper.php';
-require_once __DIR__ . '/QqNotifyHelper.php';
-require_once __DIR__ . '/WeixinNotifyHelper.php';
-require_once __DIR__ . '/EditorUiHelper.php';
-require_once __DIR__ . '/LinkOutputHelper.php';
-require_once __DIR__ . '/FriendFeedHelper.php';
-require_once __DIR__ . '/FriendPostsHelper.php';
-require_once __DIR__ . '/FriendPostsNotifyHelper.php';
-require_once __DIR__ . '/AvatarHelper.php';
-require_once __DIR__ . '/MomentsHelper.php';
-require_once __DIR__ . '/BotMomentsHelper.php';
-require_once __DIR__ . '/BotMomentsMediaHelper.php';
-require_once __DIR__ . '/BotMomentsSchedulerHelper.php';
-require_once __DIR__ . '/FormHelper.php';
-require_once __DIR__ . '/SettingsHelper.php';
-require_once __DIR__ . '/ConfigUiHelper.php';
-require_once __DIR__ . '/ConfigFormHelper.php';
-require_once __DIR__ . '/NotificationConfigHelper.php';
-require_once __DIR__ . '/LifecycleHelper.php';
-require_once __DIR__ . '/ConfigStorageHelper.php';
-require_once __DIR__ . '/CommentWorkflowHelper.php';
-require_once __DIR__ . '/ContentParseHelper.php';
-require_once __DIR__ . '/RestApiHelper.php';
+spl_autoload_register(static function ($class) {
+    if (strncmp($class, 'Enhancement_', 12) !== 0) {
+        return;
+    }
+
+    $relative = str_replace('_', '/', substr($class, 12)) . '.php';
+    if (strpos($relative, '..') !== false) {
+        return;
+    }
+
+    $path = __DIR__ . '/' . $relative;
+    if (is_file($path)) {
+        require_once $path;
+    }
+});
 
 class Enhancement_Plugin implements Typecho_Plugin_Interface
 {

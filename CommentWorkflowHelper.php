@@ -29,19 +29,34 @@ class Enhancement_CommentWorkflowHelper
         $db = Typecho_Db::get();
 
         if (!$user->hasLogin()) {
-            if (!empty($commentUrl)) {
+            $status = isset($comment->status) ? trim((string)$comment->status) : '';
+            $ip = isset($comment->ip) ? trim((string)$comment->ip) : '';
+            $mail = isset($comment->mail) ? trim((string)$comment->mail) : '';
+            if ($status === 'approved'
+                && $ip !== ''
+                && $mail !== ''
+                && filter_var($mail, FILTER_VALIDATE_EMAIL)
+                && $commentUrl !== ''
+                && Enhancement_Plugin::validateHttpUrl($commentUrl)
+            ) {
                 $update = $db->update('table.comments')
                     ->rows(array('url' => $commentUrl))
-                    ->where('ip =? and mail =? and authorId =?', $comment->ip, $comment->mail, '0');
+                    ->where('ip = ? AND mail = ? AND authorId = ? AND url <> ?', $ip, $mail, '0', $commentUrl);
                 $db->query($update);
             }
             return;
         }
 
+        $uid = isset($user->uid) ? intval($user->uid) : 0;
+        if ($uid <= 0) {
+            return;
+        }
         $userUrl = isset($user->url) ? trim((string)$user->url) : '';
+        $userMail = isset($user->mail) ? trim((string)$user->mail) : '';
+        $screenName = isset($user->screenName) ? trim((string)$user->screenName) : '';
         $update = $db->update('table.comments')
-            ->rows(array('url' => $userUrl, 'mail' => $user->mail, 'author' => $user->screenName))
-            ->where('authorId =?', $user->uid);
+            ->rows(array('url' => $userUrl, 'mail' => $userMail, 'author' => $screenName))
+            ->where('authorId = ? AND (url <> ? OR mail <> ? OR author <> ?)', $uid, $userUrl, $userMail, $screenName);
         $db->query($update);
     }
 }

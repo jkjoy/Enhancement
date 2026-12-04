@@ -44,14 +44,21 @@ class Enhancement_MediaHelper
         $api = html_entity_decode(self::musicMetingApiTemplate(), ENT_QUOTES, 'UTF-8');
 
         echo '<link rel="stylesheet" href="' . $cssUrl . '">' . "\n";
-        echo '<script src="' . $aPlayerJsUrl . '"></script>' . "\n";
+        echo '<script src="' . $aPlayerJsUrl . '" defer></script>' . "\n";
         echo '<script>var meting_api=' . json_encode($api, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . ';</script>' . "\n";
-        echo '<script src="' . $metingJsUrl . '"></script>' . "\n";
+        echo '<script src="' . $metingJsUrl . '" defer></script>' . "\n";
     }
 
     public static function replaceVideoLinks($content)
     {
-        if (empty($content)) {
+        if (!is_string($content) || $content === '') {
+            return $content;
+        }
+        if (stripos($content, 'youtube.com') === false
+            && stripos($content, 'youtu.be') === false
+            && stripos($content, 'bilibili.com') === false
+            && stripos($content, 'youku.com') === false
+            && stripos($content, '/go/') === false) {
             return $content;
         }
 
@@ -62,11 +69,13 @@ class Enhancement_MediaHelper
             return $videoInfo ? self::generateVideoPlayer($videoInfo) : $matches[0];
         };
 
-        $content = preg_replace_callback(
-            '/<a\s+[^>]*href=["\']([^"\']*)["\'][^>]*>.*?<\/a>/is',
-            $replace,
-            $content
-        );
+        if (stripos($content, '<a') !== false) {
+            $content = preg_replace_callback(
+                '/<a\s+[^>]*href=["\']([^"\']*)["\'][^>]*>.*?<\/a>/is',
+                $replace,
+                $content
+            );
+        }
 
         return preg_replace_callback(
             '/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/|bilibili\.com\/video\/|v\.youku\.com\/v_show\/id_)[^\s<]+/i',
@@ -77,7 +86,13 @@ class Enhancement_MediaHelper
 
     public static function replaceMusicLinks($content)
     {
-        if (empty($content)) {
+        if (!is_string($content) || $content === '') {
+            return $content;
+        }
+        if (stripos($content, '163.com') === false
+            && stripos($content, 'qq.com') === false
+            && stripos($content, 'kugou.com') === false
+            && stripos($content, '/go/') === false) {
             return $content;
         }
 
@@ -92,13 +107,19 @@ class Enhancement_MediaHelper
             return $player !== '' ? $player : $matches[0];
         };
 
-        $content = preg_replace_callback(
-            '/<a\s+[^>]*href=["\']([^"\']*)["\'][^>]*>.*?<\/a>/is',
+        if (stripos($content, '<a') !== false) {
+            $content = preg_replace_callback(
+                '/<a\s+[^>]*href=["\']([^"\']*)["\'][^>]*>.*?<\/a>/is',
+                $replace,
+                $content
+            );
+        }
+
+        return preg_replace_callback(
+            '/https?:\/\/(?:[a-z0-9-]+\.)*(?:163\.com|qq\.com|kugou\.com)\/[^\s<]+|https?:\/\/[^\s<]+\/go\/[^\s<]+/i',
             $replace,
             $content
         );
-
-        return preg_replace_callback('/https?:\/\/[^\s<]+/i', $replace, $content);
     }
 
     private static function extractMusicInfo($url)
@@ -238,9 +259,10 @@ class Enhancement_MediaHelper
         $html .= '<div class="enhancement-platform-label enhancement-label-' . $platform . '">' . $platformLabelHtml . '</div>';
         $html .= '<div class="enhancement-player-container enhancement-' . $platform . '">';
         $html .= '<iframe src="' . htmlspecialchars($embedUrl, ENT_QUOTES, 'UTF-8') . '" ';
+        $html .= 'loading="lazy" ';
         $html .= 'allowfullscreen ';
         $html .= 'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" ';
-        $html .= 'style="width: 100%; height: 500px; border: none;">';
+        $html .= 'style="width: 100%; aspect-ratio: 16 / 9; min-height: 240px; max-height: 500px; border: none;">';
         $html .= '</iframe>';
         $html .= '</div>';
         $html .= '</div>';

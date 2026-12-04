@@ -238,7 +238,7 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
     private function actionResponse($success, $message, $statusCode = 200, array $extra = array(), $json = null)
     {
-        $statusCode = intval($statusCode);
+        $statusCode = $this->resolveHttpStatusCode($statusCode);
         if ($statusCode > 0) {
             $this->response->setStatus($statusCode);
         }
@@ -379,6 +379,36 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
         return false;
     }
 
+    private function quotedOrderColumn(): string
+    {
+        $type = explode('_', (string)$this->db->getAdapterName());
+        return strcasecmp((string)array_pop($type), 'Pgsql') === 0 ? '"order"' : '`order`';
+    }
+
+    private function requirePostRequest(): bool
+    {
+        if ($this->request->isPost()) {
+            return true;
+        }
+        $this->response->setHeader('Allow', 'POST');
+        $this->actionResponse(false, _t('请使用 POST 请求执行该操作'), 405);
+        return false;
+    }
+
+    private function isActivePluginPackageName(string $name): bool
+    {
+        $plugins = $this->options->plugins;
+        $activated = is_array($plugins) && isset($plugins['activated']) && is_array($plugins['activated'])
+            ? $plugins['activated']
+            : array();
+        foreach (array_merge(array('Enhancement'), array_keys($activated)) as $activeName) {
+            if (strcasecmp($name, (string)$activeName) === 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private function installedPackagePath($baseDir, $name)
     {
         $rootDir = defined('__TYPECHO_ROOT_DIR__') ? __TYPECHO_ROOT_DIR__ : dirname(dirname(dirname(__FILE__)));
@@ -394,13 +424,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
         }
 
         if ($allowSingleFile) {
-            $plugins = $this->options->plugins;
-            $activated = is_array($plugins) && is_array($plugins['activated'] ?? null) ? $plugins['activated'] : array();
-            foreach (array_merge(array('Enhancement'), array_keys($activated)) as $activeName) {
-                if (strcasecmp($name, (string)$activeName) === 0) {
-                    $this->uploadResponse(false, _t('不能删除已启用的插件或 Enhancement 自身，请先停用其他插件后再删除'), 400);
-                    return;
-                }
+            if ($this->isActivePluginPackageName($name)) {
+                $this->uploadResponse(false, _t('不能删除已启用的插件或 Enhancement 自身，请先停用其他插件后再删除'), 400);
+                return;
             }
         } elseif (strcasecmp($name, (string)$this->options->theme) === 0) {
             $this->uploadResponse(false, _t('不能删除当前使用的主题，请先切换到其他主题'), 400);
@@ -494,9 +520,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
             if (count($pathParts) == 2) {
                 $packageName = trim((string)$pathParts[0]);
-                if ($packageName === '' || $packageName === '.' || $packageName === '..') {
+                if ($packageName === '' || !preg_match('/^[a-zA-Z0-9_-]+$/', $packageName)) {
                     $zip->close();
-                    $this->uploadResponse(false, _t('无法识别插件目录名'), 400);
+                    $this->uploadResponse(false, _t('插件目录名不合法，仅允许字母、数字、下划线和连字符'), 400);
                     return;
                 }
 
@@ -512,9 +538,20 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
                 }
 
                 $packageName = trim((string)$pluginInfo['name']);
+                if ($packageName === '' || !preg_match('/^[a-zA-Z0-9_-]+$/', $packageName)) {
+                    $zip->close();
+                    $this->uploadResponse(false, _t('插件标识名不合法'), 400);
+                    return;
+                }
                 $mainFileInZip = 'Plugin.php';
                 $targetBase = $pluginRoot . DIRECTORY_SEPARATOR . $packageName . DIRECTORY_SEPARATOR;
                 $targetPackageDir = rtrim($targetBase, '/\\');
+            }
+
+            if ($this->isActivePluginPackageName($packageName)) {
+                $zip->close();
+                $this->uploadResponse(false, _t('不能直接覆盖已启用的插件或 Enhancement 自身，请先停用对应插件后再安装'), 400);
+                return;
             }
         } else {
             $themeIndex = $zip->locateName('index.php', ZipArchive::FL_NOCASE | ZipArchive::FL_NODIR);
@@ -545,9 +582,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
             if (count($pathParts) == 2) {
                 $packageName = trim((string)$pathParts[0]);
-                if ($packageName === '' || $packageName === '.' || $packageName === '..') {
+                if ($packageName === '' || !preg_match('/^[a-zA-Z0-9_-]+$/', $packageName)) {
                     $zip->close();
-                    $this->uploadResponse(false, _t('无法识别主题目录名'), 400);
+                    $this->uploadResponse(false, _t('主题目录名不合法，仅允许字母、数字、下划线和连字符'), 400);
                     return;
                 }
 
@@ -560,9 +597,16 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
                     $themeName = 'theme';
                 }
 
+                $packageName = $themeName;
                 $mainFileInZip = 'index.php';
                 $targetBase = $themeRoot . DIRECTORY_SEPARATOR . $themeName . DIRECTORY_SEPARATOR;
                 $targetPackageDir = rtrim($targetBase, '/\\');
+            }
+
+            if (strcasecmp($packageName, (string)$this->options->theme) === 0) {
+                $zip->close();
+                $this->uploadResponse(false, _t('不能直接覆盖当前正在使用的主题，请先切换其他主题后再安装'), 400);
+                return;
             }
         }
 
@@ -574,10 +618,18 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             $this->uploadResponse(false, _t('目标目录是符号链接，请手动更新该插件或主题'), 400);
             return;
         }
+        $checkedLinkPaths = array();
         for ($index = 0; $index < $zip->numFiles; $index++) {
             $destination = rtrim($targetBase, '/\\');
             foreach (explode('/', rtrim(str_replace('\\', '/', (string)$zip->getNameIndex($index)), '/')) as $segment) {
+                if ($segment === '') {
+                    continue;
+                }
                 $destination .= DIRECTORY_SEPARATOR . $segment;
+                if (isset($checkedLinkPaths[$destination])) {
+                    continue;
+                }
+                $checkedLinkPaths[$destination] = true;
                 if (is_link($destination)) {
                     $zip->close();
                     $this->uploadResponse(false, _t('安装目标包含符号链接，请手动更新该插件或主题'), 400);
@@ -1055,6 +1107,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
     public function upgradePlugin()
     {
+        if (!$this->requirePostRequest()) {
+            return;
+        }
         $updateState = Enhancement_SettingsHelper::readPluginUpdateState();
         $stateVersion = isset($updateState['remote_version']) ? trim((string)$updateState['remote_version']) : '';
         $stateHasUpdate = !empty($updateState['has_update']);
@@ -1293,6 +1348,16 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
         $secure = strtolower(trim((string)$this->request->get('SMTPSecure')));
         $portValue = trim((string)$this->request->get('SMTPPort'));
 
+        if ($password === '') {
+            $savedSettings = $this->collectPluginSettings();
+            $savedHost = isset($savedSettings['SMTPHost']) ? trim((string)$savedSettings['SMTPHost']) : '';
+            $savedUser = isset($savedSettings['SMTPUserName']) ? trim((string)$savedSettings['SMTPUserName']) : '';
+            $savedPass = isset($savedSettings['SMTPPassword']) ? (string)$savedSettings['SMTPPassword'] : '';
+            if ($savedPass !== '' && $host === $savedHost && $username === $savedUser) {
+                $password = $savedPass;
+            }
+        }
+
         if ($host === '' || $username === '' || $password === '' || $from === '' || $portValue === '') {
             $this->actionResponse(false, _t('SMTP 测试失败：请完整填写服务器地址、登录用户、登录密码、SMTP 邮箱地址和端口'), 400);
             return;
@@ -1368,6 +1433,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
     public function backupPluginSettings()
     {
+        if (!$this->requirePostRequest()) {
+            return;
+        }
         $settings = $this->collectPluginSettings();
         try {
             $snapshotName = $this->createSettingsBackupSnapshot($settings);
@@ -1380,6 +1448,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
     public function restorePluginSettings()
     {
+        if (!$this->requirePostRequest()) {
+            return;
+        }
         $backupName = trim((string)$this->request->get('backup_name'));
         if ($backupName !== '' && !$this->isValidSettingsBackupName($backupName)) {
             $this->actionResponse(false, _t('备份标识格式不正确'), 400);
@@ -1419,6 +1490,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
     public function deletePluginSettingsBackup()
     {
+        if (!$this->requirePostRequest()) {
+            return;
+        }
         $backupName = trim((string)$this->request->get('backup_name'));
         if (!$this->isValidSettingsBackupName($backupName)) {
             $this->actionResponse(false, _t('备份标识格式不正确'), 400);
@@ -1768,8 +1842,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
         $item['description'] = $this->request->filter('xss')->description;
         $item['user'] = $this->request->filter('xss')->user;
 
+        $orderCol = $this->quotedOrderColumn();
         $maxOrder = $this->db->fetchObject(
-            $this->db->select(array('MAX(order)' => 'maxOrder'))->from($this->prefix . 'links')
+            $this->db->select(array('MAX(' . $orderCol . ')' => 'maxOrder'))->from($this->prefix . 'links')
         )->maxOrder;
         $item['order'] = intval($maxOrder) + 1;
 
@@ -1796,16 +1871,6 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             $this->response->goBack();
         }
 
-        if (Enhancement_Plugin::turnstileEnabled()) {
-            $turnstileToken = $this->request->get('cf-turnstile-response');
-            $verify = Enhancement_Plugin::turnstileVerify($turnstileToken, $this->request->getIp());
-            if (empty($verify['success'])) {
-                $message = isset($verify['message']) ? (string)$verify['message'] : _t('人机验证失败');
-                $this->denySubmission($message, 403);
-                return;
-            }
-        }
-
         $honeypot = trim((string)$this->request->get('homepage'));
         if ($honeypot !== '') {
             $this->denySubmission(_t('提交失败，请重试'), 400);
@@ -1821,6 +1886,16 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
         } catch (RuntimeException $error) {
             $this->denySubmission(_t('友链申请暂时不可用，请稍后重试'), 503);
             return;
+        }
+
+        if (Enhancement_Plugin::turnstileEnabled()) {
+            $turnstileToken = $this->request->get('cf-turnstile-response');
+            $verify = Enhancement_Plugin::turnstileVerify($turnstileToken, $this->request->getIp());
+            if (empty($verify['success'])) {
+                $message = isset($verify['message']) ? (string)$verify['message'] : _t('人机验证失败');
+                $this->denySubmission($message, 403);
+                return;
+            }
         }
 
         /** 取出数据 */
@@ -1862,8 +1937,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             return;
         }
 
+        $orderCol = $this->quotedOrderColumn();
         $maxOrder = $this->db->fetchObject(
-            $this->db->select(array('MAX(order)' => 'maxOrder'))->from($this->prefix . 'links')
+            $this->db->select(array('MAX(' . $orderCol . ')' => 'maxOrder'))->from($this->prefix . 'links')
         )->maxOrder;
         $item['order'] = intval($maxOrder) + 1;
         $item['state'] = '0';
@@ -2036,18 +2112,15 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             }
 
             if ($qqNumber !== null && is_numeric($qqNumber) && strlen($qqNumber) < 11 && strlen($qqNumber) > 4) {
-                stream_context_set_default([
-                    'ssl' => [
-                        'verify_host' => false,
-                        'verify_peer' => false,
-                        'verify_peer_name' => false,
-                    ],
-                ]);
+                $context = stream_context_create(array(
+                    'http' => array('timeout' => 5, 'follow_location' => 0),
+                    'ssl' => array('verify_peer' => true, 'verify_peer_name' => true)
+                ));
                 $geturl = 'https://s.p.qq.com/pub/get_face?img_type=3&uin=' . $qqNumber;
-                $headers = get_headers($geturl, TRUE);
-                if ($headers) {
-                    $g = $headers['Location'];
-                    $g = str_replace("http:", "https:", $g);
+                $headers = @get_headers($geturl, true, $context);
+                if (is_array($headers) && !empty($headers['Location'])) {
+                    $loc = is_array($headers['Location']) ? end($headers['Location']) : $headers['Location'];
+                    $g = str_replace('http:', 'https:', (string)$loc);
                 } else {
                     $g = 'https://q.qlogo.cn/g?b=qq&nk=' . $qqNumber . '&s=100';
                 }
@@ -2059,7 +2132,7 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
                 $this->response->throwJson($g);
                 exit;
             } else if ($type == 'json') {
-                $this->response->throwJson(json_encode($r));
+                $this->response->throwJson($r);
                 exit;
             }
         }
@@ -2222,6 +2295,16 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             $this->widget('Widget_Notice')->set(_t('未找到可处理的文章'), null, 'notice');
             $this->response->redirect($redirect);
             return;
+        }
+
+        if (count($posts) > 50) {
+            $posts = array_slice($posts, 0, 50);
+        }
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(180);
+        }
+        if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) {
+            @session_write_close();
         }
 
         $generated = 0;

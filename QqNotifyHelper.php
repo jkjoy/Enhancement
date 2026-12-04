@@ -6,6 +6,7 @@ require_once __DIR__ . '/QqOfficialHelper.php';
 class Enhancement_QqNotifyHelper
 {
     public const OFFICIAL_QUEUE_PREFIX = '__ENHANCEMENT_QQ_API_V2__:';
+    private const QUEUE_SCHEMA_VERSION = 'v2';
     private static $queueProcessed = false;
     private static $queueEnsured = false;
 
@@ -158,7 +159,7 @@ class Enhancement_QqNotifyHelper
             return;
         }
 
-        if ($comment->authorId === $comment->ownerId) {
+        if (isset($comment->authorId, $comment->ownerId) && (string)$comment->authorId === (string)$comment->ownerId) {
             return;
         }
 
@@ -198,69 +199,102 @@ class Enhancement_QqNotifyHelper
         if (!self::featureEnabled($settings)) {
             return;
         }
-        self::ensureQueueTable();
+
+        $lockPath = rtrim(sys_get_temp_dir(), "\\/") . DIRECTORY_SEPARATOR . 'enhancement_qq_queue_' . md5(__DIR__) . '.lock';
+        $lockHandle = @fopen($lockPath, 'c');
+        if (is_resource($lockHandle) && !@flock($lockHandle, LOCK_EX | LOCK_NB)) {
+            @fclose($lockHandle);
+            return;
+        }
 
         try {
-            $db = Typecho_Db::get();
-            $table = $db->getPrefix() . 'qq_notify_queue';
-            self::retireObsoleteQueue($db, $table);
-            if (self::provider($settings) !== 'official') {
-                return;
-            }
-            $query = $db->select()
-                ->from($table)
-                ->where('status = ?', 0)
-                ->where('retries < ?', 5)
-                ->order('qid', Typecho_Db::SORT_ASC)
-                ->limit(1);
-            $row = $db->fetchRow($query);
+            self::ensureQueueTable();
 
-            if (!is_array($row) || empty($row)) {
-                return;
-            }
+            try {
+                $db = Typecho_Db::get();
+                $table = $db->getPrefix() . 'qq_notify_queue';
+                $hasPending = $db->fetchRow(
+                    $db->select('qid')
+                        ->from($table)
+                        ->where('status = ?', 0)
+                        ->limit(1)
+                );
+                if (!is_array($hasPending) || empty($hasPending)) {
+                    return;
+                }
 
-            $qid = isset($row['qid']) ? intval($row['qid']) : 0;
-            $message = isset($row['message']) ? (string)$row['message'] : '';
-            $retries = isset($row['retries']) ? intval($row['retries']) : 0;
-            if ($qid <= 0 || trim($message) === '') {
-                return;
-            }
+                self::retireObsoleteQueue($db, $table);
+                if (self::provider($settings) !== 'official') {
+                    return;
+                }
+                $query = $db->select()
+                    ->from($table)
+                    ->where('status = ?', 0)
+                    ->where('retries < ?', 5)
+                    ->order('qid', Typecho_Db::SORT_ASC)
+                    ->limit(1);
+                $row = $db->fetchRow($query);
 
-            if (strpos($message, self::OFFICIAL_QUEUE_PREFIX) !== 0) {
-                return;
-            }
-            $result = self::sendOfficial(json_decode(substr($message, strlen(self::OFFICIAL_QUEUE_PREFIX)), true), $settings);
-            if (!empty($result['success'])) {
+                if (!is_array($row) || empty($row)) {
+                    return;
+                }
+
+                $qid = isset($row['qid']) ? intval($row['qid']) : 0;
+                $message = isset($row['message']) ? (string)$row['message'] : '';
+                $retries = isset($row['retries']) ? intval($row['retries']) : 0;
+                if ($qid <= 0 || trim($message) === '') {
+                    return;
+                }
+
+                if (strpos($message, self::OFFICIAL_QUEUE_PREFIX) !== 0) {
+                    return;
+                }
+                $result = self::sendOfficial(json_decode(substr($message, strlen(self::OFFICIAL_QUEUE_PREFIX)), true), $settings);
+                if (!empty($result['success'])) {
+                    $db->query(
+                        $db->update($table)
+                            ->rows(array(
+                                'status' => 1,
+                                'updated' => time(),
+                                'last_error' => null
+                            ))
+                            ->where('qid = ?', $qid)
+                    );
+                    return;
+                }
+
+                $retries++;
+                $error = isset($result['error']) ? trim((string)$result['error']) : '';
+                if ($error === '') {
+                    $error = 'send failed';
+                }
+
                 $db->query(
                     $db->update($table)
                         ->rows(array(
-                            'status' => 1,
+                            'status' => ($retries >= 5 ? 2 : 0),
+                            'retries' => $retries,
                             'updated' => time(),
-                            'last_error' => null
+                            'last_error' => Typecho_Common::subStr($error, 0, 250, '')
                         ))
                         ->where('qid = ?', $qid)
                 );
-                return;
+            } catch (Exception $e) {
+                self::$queueEnsured = false;
+                if (isset($db)) {
+                    if (!class_exists('Enhancement_SettingsHelper') && is_file(__DIR__ . '/SettingsHelper.php')) {
+                        require_once __DIR__ . '/SettingsHelper.php';
+                    }
+                    if (class_exists('Enhancement_SettingsHelper')) {
+                        Enhancement_SettingsHelper::deleteInternalOption($db, 'enh:qq_queue_ver');
+                    }
+                }
             }
-
-            $retries++;
-            $error = isset($result['error']) ? trim((string)$result['error']) : '';
-            if ($error === '') {
-                $error = 'send failed';
+        } finally {
+            if (is_resource($lockHandle)) {
+                @flock($lockHandle, LOCK_UN);
+                @fclose($lockHandle);
             }
-
-            $db->query(
-                $db->update($table)
-                    ->rows(array(
-                        'status' => ($retries >= 5 ? 2 : 0),
-                        'retries' => $retries,
-                        'updated' => time(),
-                        'last_error' => Typecho_Common::subStr($error, 0, 250, '')
-                    ))
-                    ->where('qid = ?', $qid)
-            );
-        } catch (Exception $e) {
-            // ignore queue errors
         }
     }
 
@@ -404,6 +438,15 @@ class Enhancement_QqNotifyHelper
         self::$queueEnsured = true;
 
         $db = Typecho_Db::get();
+        if (!class_exists('Enhancement_SettingsHelper') && is_file(__DIR__ . '/SettingsHelper.php')) {
+            require_once __DIR__ . '/SettingsHelper.php';
+        }
+        $schemaOptionName = 'enh:qq_queue_ver';
+        if (class_exists('Enhancement_SettingsHelper')
+            && Enhancement_SettingsHelper::getInternalOption($db, $schemaOptionName) === self::QUEUE_SCHEMA_VERSION) {
+            return;
+        }
+
         $type = explode('_', $db->getAdapterName());
         $type = array_pop($type);
         $prefix = $db->getPrefix();
@@ -422,10 +465,20 @@ class Enhancement_QqNotifyHelper
                     . ')',
                     Typecho_Db::WRITE
                 );
-                return;
-            }
-
-            if ('Mysql' == $type) {
+                try {
+                    $db->query(
+                        'CREATE INDEX IF NOT EXISTS "idx_' . $prefix . 'qq_notify_status_retries_qid" ON "' . $prefix . 'qq_notify_queue" ("status", "retries", "qid")',
+                        Typecho_Db::WRITE
+                    );
+                } catch (Exception $e) {
+                }
+            } elseif ('Mysql' == $type) {
+                if (!class_exists('Enhancement_LifecycleHelper') && is_file(__DIR__ . '/LifecycleHelper.php')) {
+                    require_once __DIR__ . '/LifecycleHelper.php';
+                }
+                $charset = class_exists('Enhancement_LifecycleHelper')
+                    ? Enhancement_LifecycleHelper::resolveMysqlCharset($db)
+                    : 'utf8mb4';
                 $db->query(
                     'CREATE TABLE IF NOT EXISTS `' . $prefix . 'qq_notify_queue` ('
                     . '`qid` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,'
@@ -435,14 +488,12 @@ class Enhancement_QqNotifyHelper
                     . '`last_error` varchar(255) DEFAULT NULL,'
                     . '`created` int(10) DEFAULT 0,'
                     . '`updated` int(10) DEFAULT 0,'
-                    . 'PRIMARY KEY (`qid`)'
-                    . ') ENGINE=MyISAM DEFAULT CHARSET=utf8',
+                    . 'PRIMARY KEY (`qid`),'
+                    . 'KEY `idx_enh_qq_status_retries_qid` (`status`, `retries`, `qid`)'
+                    . ') ENGINE=InnoDB DEFAULT CHARSET=' . $charset,
                     Typecho_Db::WRITE
                 );
-                return;
-            }
-
-            if ('SQLite' == $type) {
+            } elseif ('SQLite' == $type) {
                 $db->query(
                     'CREATE TABLE IF NOT EXISTS `' . $prefix . 'qq_notify_queue` ('
                     . '`qid` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,'
@@ -455,9 +506,20 @@ class Enhancement_QqNotifyHelper
                     . ')',
                     Typecho_Db::WRITE
                 );
+                try {
+                    $db->query(
+                        'CREATE INDEX IF NOT EXISTS `idx_' . $prefix . 'qq_notify_status_retries_qid` ON `' . $prefix . 'qq_notify_queue` (`status`, `retries`, `qid`)',
+                        Typecho_Db::WRITE
+                    );
+                } catch (Exception $e) {
+                }
+            }
+
+            if (class_exists('Enhancement_SettingsHelper')) {
+                Enhancement_SettingsHelper::setInternalOption($db, $schemaOptionName, self::QUEUE_SCHEMA_VERSION);
             }
         } catch (Exception $e) {
-            // ignore queue table errors
+            self::$queueEnsured = false;
         }
     }
 

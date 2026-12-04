@@ -15,11 +15,12 @@ function cryptoCheck(bool $condition, string $label): void
 
 try {
     $child = ($argv[1] ?? '') === '--without-extensions';
+    $expectedBackend = (!$child && function_exists('sodium_crypto_sign_seed_keypair')) ? 'native' : 'compat';
     if ($child) {
         cryptoCheck(!extension_loaded('sodium') && !extension_loaded('openssl'), 'Child runs without sodium or OpenSSL extensions');
         cryptoCheck(!function_exists('sodium_crypto_sign_detached'), 'No global sodium shim is installed');
     }
-    cryptoCheck(Enhancement_QqCryptoHelper::backend() === 'compat', 'QQ always uses bundled PHP even when sodium is installed');
+    cryptoCheck(Enhancement_QqCryptoHelper::backend() === $expectedBackend, 'QQ uses native sodium when installed and bundled PHP otherwise');
     $vectors = [
         ['seed' => '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60',
             'public' => 'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a', 'message' => '',
@@ -44,10 +45,16 @@ try {
             cryptoCheck(sodium_crypto_sign_verify_detached($signature, $message, $public), 'Native sodium independently verifies PHP signature');
         }
     }
-    cryptoCheck(!ParagonIE_Sodium_Compat::$disableFallbackForUnitTests, 'Library setting is restored after each operation');
+    if ($expectedBackend === 'compat') {
+        cryptoCheck(!ParagonIE_Sodium_Compat::$disableFallbackForUnitTests, 'Library setting is restored after each operation');
+    }
+    $threwSodium = false;
     try { Enhancement_QqCryptoHelper::sign('test', 'short'); }
-    catch (SodiumException $expected) {}
-    cryptoCheck(!ParagonIE_Sodium_Compat::$disableFallbackForUnitTests, 'Library setting is restored after exceptions');
+    catch (SodiumException $expected) { $threwSodium = true; }
+    cryptoCheck($threwSodium, 'Invalid secret key throws SodiumException');
+    if ($expectedBackend === 'compat') {
+        cryptoCheck(!ParagonIE_Sodium_Compat::$disableFallbackForUnitTests, 'Library setting is restored after exceptions');
+    }
     $secret = 'DG5g3B4j9X2KOErG';
     $pair = Enhancement_QqCryptoHelper::keypair($secret . $secret);
     $signature = Enhancement_QqCryptoHelper::sign('1725442341Arq0D5A61EgUu4OxUvOp', Enhancement_QqCryptoHelper::secretKey($pair));
@@ -55,7 +62,7 @@ try {
 
     notifyReset(['qq_notify_provider' => 'official', 'qq_app_id' => '123456', 'qq_app_secret' => $secret]);
     $state = Enhancement_QqOfficialHelper::status();
-    cryptoCheck($state['available'] && $state['crypto_backend'] === 'compat', 'QQ reports ready without requiring an extension');
+    cryptoCheck($state['available'] && $state['crypto_backend'] === $expectedBackend, 'QQ reports ready with expected signature backend');
     $binding = Enhancement_QqOfficialHelper::startBinding();
     cryptoCheck(strlen($binding['code']) === 16, 'Binding code can be generated without sodium');
     $stamp = (string)time();

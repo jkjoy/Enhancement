@@ -7,7 +7,12 @@ class Enhancement_NotifyTransportHelper
         if (!preg_match('/\A[a-z_]{1,40}\z/D', $key)) {
             throw new RuntimeException('通知状态名称无效。');
         }
-        return 'enh:notify:' . $key;
+        $name = 'enh:notify:' . $key;
+        // Typecho's options.name column is varchar(32); compact longer chunk/status keys deterministically.
+        if (strlen($name) > 32) {
+            return 'enh:notify:0_' . substr(hash('sha256', $key), 0, 19);
+        }
+        return $name;
     }
 
     public static function read(string $key): array

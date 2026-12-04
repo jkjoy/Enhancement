@@ -102,14 +102,14 @@ include 'manage-page-start.php';
                         </thead>
                         <tbody>
                             <?php if ($deactivatedPlugins->have()): ?>
-                                <?php while ($deactivatedPlugins->next()): ?>
-                                <tr id="plugin-<?php $deactivatedPlugins->name(); ?>">
-                                    <td><?php $deactivatedPlugins->title(); ?></td>
-                                    <td><?php $deactivatedPlugins->description(); ?></td>
-                                    <td><?php $deactivatedPlugins->version(); ?></td>
-                                    <td><?php echo empty($deactivatedPlugins->homepage) ? $deactivatedPlugins->author : '<a href="' . $deactivatedPlugins->homepage . '">' . $deactivatedPlugins->author . '</a>'; ?></td>
+                                <?php while ($deactivatedPlugins->next()): $pluginName = (string)$deactivatedPlugins->name; $safePluginName = htmlspecialchars($pluginName, ENT_QUOTES, 'UTF-8'); $safePluginAuthor = htmlspecialchars((string)$deactivatedPlugins->author, ENT_QUOTES, 'UTF-8'); $pluginHomepage = trim((string)$deactivatedPlugins->homepage); $safePluginConfirm = htmlspecialchars(_t('你确认要删除 %s 插件吗?', $pluginName), ENT_QUOTES, 'UTF-8'); ?>
+                                <tr id="plugin-<?php echo $safePluginName; ?>">
+                                    <td><?php echo htmlspecialchars((string)$deactivatedPlugins->title, ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td><?php echo htmlspecialchars((string)$deactivatedPlugins->description, ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td><?php echo htmlspecialchars((string)$deactivatedPlugins->version, ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td><?php echo Enhancement_Plugin::validateHttpUrl($pluginHomepage) ? '<a href="' . htmlspecialchars($pluginHomepage, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer">' . $safePluginAuthor . '</a>' : $safePluginAuthor; ?></td>
                                     <td>
-                                        <a lang="<?php _e('你确认要删除 %s 插件吗?', $deactivatedPlugins->name); ?>" href="<?php $security->index('/action/enhancement-edit?do=delete-plugin-package&name=' . $deactivatedPlugins->name); ?>" class="operate-delete"><?php _e('删除'); ?></a>
+                                        <a lang="<?php echo $safePluginConfirm; ?>" href="<?php echo htmlspecialchars($security->getIndex('/action/enhancement-edit?do=delete-plugin-package&name=' . rawurlencode($pluginName)), ENT_QUOTES, 'UTF-8'); ?>" class="operate-delete"><?php _e('删除'); ?></a>
                                     </td>
                                 </tr>
                                 <?php endwhile; ?>
@@ -147,14 +147,14 @@ include 'manage-page-start.php';
                             <?php Typecho_Widget::widget('Widget_Themes_List')->to($themes); ?>
                             <?php if ($themes->length >= 2): ?>
                                 <?php while ($themes->next()): ?>
-                                    <?php if ($themes->activated) continue; ?>
-                                    <tr id="theme-<?php $themes->name(); ?>">
-                                        <td><?php $themes->name(); ?></td>
-                                        <td><?php echo nl2br($themes->description); ?></td>
-                                        <td><?php $themes->version(); ?></td>
-                                        <td><?php echo empty($themes->homepage) ? $themes->author : '<a href="' . $themes->homepage . '">' . $themes->author . '</a>'; ?></td>
+                                    <?php if ($themes->activated) continue; $themeName = (string)$themes->name; $safeThemeName = htmlspecialchars($themeName, ENT_QUOTES, 'UTF-8'); $safeThemeAuthor = htmlspecialchars((string)$themes->author, ENT_QUOTES, 'UTF-8'); $themeHomepage = trim((string)$themes->homepage); $safeThemeConfirm = htmlspecialchars(_t('你确认要删除 %s 主题吗?', $themeName), ENT_QUOTES, 'UTF-8'); ?>
+                                    <tr id="theme-<?php echo $safeThemeName; ?>">
+                                        <td><?php echo $safeThemeName; ?></td>
+                                        <td><?php echo nl2br(htmlspecialchars((string)$themes->description, ENT_QUOTES, 'UTF-8')); ?></td>
+                                        <td><?php echo htmlspecialchars((string)$themes->version, ENT_QUOTES, 'UTF-8'); ?></td>
+                                        <td><?php echo Enhancement_Plugin::validateHttpUrl($themeHomepage) ? '<a href="' . htmlspecialchars($themeHomepage, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer">' . $safeThemeAuthor . '</a>' : $safeThemeAuthor; ?></td>
                                         <td>
-                                            <a lang="<?php _e('你确认要删除 %s 主题吗?', $themes->name); ?>" class="operate-delete" href="<?php $security->index('/action/enhancement-edit?do=delete-theme-package&name=' . $themes->name); ?>"><?php _e('删除'); ?></a>
+                                            <a lang="<?php echo $safeThemeConfirm; ?>" class="operate-delete" href="<?php echo htmlspecialchars($security->getIndex('/action/enhancement-edit?do=delete-theme-package&name=' . rawurlencode($themeName)), ENT_QUOTES, 'UTF-8'); ?>"><?php _e('删除'); ?></a>
                                         </td>
                                     </tr>
                                 <?php endwhile; ?>

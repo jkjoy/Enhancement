@@ -100,7 +100,7 @@
         ? (state.binding.target_type === 'group' ? '在目标群内 @机器人发送此命令' : '在机器人 QQ 私聊发送此命令')
           + '，有效期至 ' + date(state.binding.expires_at) + '。发送后点击“检查绑定状态”。'
         : '';
-      const cryptoLabels = { compat: '内置 PHP 验证', unavailable: '组件未就绪' };
+      const cryptoLabels = { native: 'PHP Sodium 扩展验证', compat: '内置 PHP 验证', unavailable: '组件未就绪' };
       role(qq, 'events').textContent = '最近回调验证：' + date(state.last_challenge_at)
         + ' · 最近 QQ 消息：' + date(state.last_event_at)
         + ' · 签名验证：' + (cryptoLabels[state.crypto_backend] || '正在检查') + '。';

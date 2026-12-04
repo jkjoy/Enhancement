@@ -10,7 +10,8 @@ class Enhancement_ConfigUiHelper
         }
 
         echo '<style type="text/css">
-    table {
+    #enhancement-links-help table,
+    .enhancement-settings-app #enhancement-links-help table {
         background: #FFF;
         border: 2px solid #e3e3e3;
         color: #666;
@@ -18,19 +19,22 @@ class Enhancement_ConfigUiHelper
         width: 452px;
     }
 
-    th {
+    #enhancement-links-help th,
+    .enhancement-settings-app #enhancement-links-help th {
         border: 2px solid #e3e3e3;
         padding: 5px;
     }
 
-    table td {
+    #enhancement-links-help table td,
+    .enhancement-settings-app #enhancement-links-help table td {
         border-top: 1px solid #e3e3e3;
         padding: 3px;
         text-align: center;
         border-right: 2px solid #e3e3e3;
     }
 
-    .field {
+    #enhancement-links-help .field,
+    .enhancement-settings-app #enhancement-links-help .field {
         color: #467B96;
         font-weight: bold;
     }
@@ -306,7 +310,7 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
         var $search = $('<label class="enhancement-settings-search"><span class="enhancement-settings-search-icon" aria-hidden="true">⌕</span><input type="search" id="enhancement-settings-search-input" placeholder="搜索设置项"></label>');
         var $toggleBtn = $('<button type="button" class="enhancement-settings-toolbar-btn">展开全部</button>');
         var $body = $('<div class="enhancement-settings-body"></div>');
-        var $tabs = $('<div class="enhancement-settings-tabs"><div class="enhancement-settings-tabs-row"><div class="enhancement-settings-nav" role="tablist" aria-label="插件设置分组" data-enhancement-drag-scroll></div></div></div>');
+        var $tabs = $('<div class="enhancement-settings-tabs"><div class="enhancement-settings-tabs-row"><div class="enhancement-settings-nav" role="tablist" aria-label="插件设置分组"></div></div></div>');
         var $nav = $tabs.find('.enhancement-settings-nav');
         var $contentWrap = $('<div class="enhancement-settings-content-wrap"></div>');
         var $main = $('<div class="enhancement-settings-main"></div>');
@@ -496,6 +500,25 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             $box.find('.enhancement-update-status').html(html);
             $box.find('.enhancement-update-upgrade').toggleClass('is-hidden', !hasUpdate);
         }
+
+        $app.on('click', '[data-enhancement-post-url]', function (event) {
+            event.preventDefault();
+            var $button = $(this);
+            var url = $button.attr('data-enhancement-post-url') || '';
+            if (!url || $button.prop('disabled')) {
+                return;
+            }
+            var confirmText = $button.attr('data-enhancement-confirm') || '';
+            if (confirmText && !window.confirm(confirmText)) {
+                return;
+            }
+            var postForm = document.createElement('form');
+            postForm.method = 'POST';
+            postForm.action = url;
+            postForm.style.display = 'none';
+            document.body.appendChild(postForm);
+            postForm.submit();
+        });
 
         $app.on('click', '.enhancement-smtp-test', function (event) {
             event.preventDefault();
@@ -761,7 +784,7 @@ HTML
             . '<div class="enhancement-backup-box">'
             . '<p style="margin:0;">备份本插件的设置内容,将直接保存到数据库。方便下次启用插件时快速恢复设置。</p>'
             . '<div class="enhancement-backup-actions">'
-            . '<a class="btn enhancement-action-btn" href="' . htmlspecialchars($backupUrl, ENT_QUOTES, 'UTF-8') . '">' . _t('备份插件设置') . '</a>'
+            . '<button type="button" class="btn enhancement-action-btn" data-enhancement-post-url="' . htmlspecialchars($backupUrl, ENT_QUOTES, 'UTF-8') . '">' . _t('备份插件设置') . '</button>'
             . '</div>'
             . '</div>'
             . '</div>';
@@ -789,14 +812,14 @@ HTML
                 $timeText = $matches[1] . '-' . $matches[2] . '-' . $matches[3] . ' ' . $matches[4] . ':' . $matches[5] . ':' . $matches[6];
             }
 
-            $restoreByNameUrl = Helper::security()->getIndex('/action/enhancement-edit?do=restore-settings&backup_name=' . $backupName);
-            $deleteByNameUrl = Helper::security()->getIndex('/action/enhancement-edit?do=delete-backup&backup_name=' . $backupName);
+            $restoreByNameUrl = Helper::security()->getIndex('/action/enhancement-edit?do=restore-settings&backup_name=' . rawurlencode($backupName));
+            $deleteByNameUrl = Helper::security()->getIndex('/action/enhancement-edit?do=delete-backup&backup_name=' . rawurlencode($backupName));
 
             echo '<li>'
                 . '<code>' . htmlspecialchars($timeText, ENT_QUOTES, 'UTF-8') . '</code>'
                 . '<span class="enhancement-backup-item-actions">'
-                . '<a class="enhancement-backup-inline-btn" href="' . htmlspecialchars($restoreByNameUrl, ENT_QUOTES, 'UTF-8') . '" onclick="return window.confirm(\'确定要恢复这份备份吗？当前设置将被覆盖。\');">' . _t('恢复此份') . '</a>'
-                . '<a class="enhancement-backup-inline-btn danger" href="' . htmlspecialchars($deleteByNameUrl, ENT_QUOTES, 'UTF-8') . '" onclick="return window.confirm(\'确定要删除这份备份吗？\');">' . _t('删除') . '</a>'
+                . '<button type="button" class="enhancement-backup-inline-btn" data-enhancement-post-url="' . htmlspecialchars($restoreByNameUrl, ENT_QUOTES, 'UTF-8') . '" data-enhancement-confirm="' . htmlspecialchars('确定要恢复这份备份吗？当前设置将被覆盖。', ENT_QUOTES, 'UTF-8') . '">' . _t('恢复此份') . '</button>'
+                . '<button type="button" class="enhancement-backup-inline-btn danger" data-enhancement-post-url="' . htmlspecialchars($deleteByNameUrl, ENT_QUOTES, 'UTF-8') . '" data-enhancement-confirm="' . htmlspecialchars('确定要删除这份备份吗？', ENT_QUOTES, 'UTF-8') . '">' . _t('删除') . '</button>'
                 . '</span>'
                 . '</li>';
         }
@@ -832,7 +855,7 @@ HTML
         } else {
             $updateHint = '<p class="enhancement-action-note" style="margin:8px 0 0;">' . _t('点击“检查更新”后，会在这里显示远程版本和检测结果。') . '</p>';
         }
-        $upgradeButton = '<a class="btn enhancement-action-btn primary enhancement-update-upgrade' . ($hasUpdate ? '' : ' is-hidden') . '" href="' . htmlspecialchars($upgradeUrl, ENT_QUOTES, 'UTF-8') . '" onclick="return window.confirm(\'确定要从远程仓库下载并覆盖当前 Enhancement 插件目录吗？建议先备份插件文件。\');">' . _t('在线升级') . '</a>';
+        $upgradeButton = '<button type="button" class="btn enhancement-action-btn primary enhancement-update-upgrade' . ($hasUpdate ? '' : ' is-hidden') . '" data-enhancement-post-url="' . htmlspecialchars($upgradeUrl, ENT_QUOTES, 'UTF-8') . '" data-enhancement-confirm="' . htmlspecialchars('确定要从远程仓库下载并覆盖当前 Enhancement 插件目录吗？建议先备份插件文件。', ENT_QUOTES, 'UTF-8') . '">' . _t('在线升级') . '</button>';
 
         echo '<div class="typecho-option">'
             . '<h3 class="enhancement-title">版本更新</h3>'

@@ -56,7 +56,7 @@ class Enhancement_RestApi_CommentHelper
     }
 
     /** Return the wp/v2 public representation through Typecho's HTML filters. */
-    public static function format(array $row)
+    public static function format(array $row, ?string $postType = null)
     {
         $options = Typecho_Widget::widget('Widget_Options');
         $base = rtrim($options->index, '/') . '/wp-json/wp/v2';
@@ -64,9 +64,13 @@ class Enhancement_RestApi_CommentHelper
         $postId = (int)$row['cid'];
         $widget = Typecho_Widget::widget('Widget_Abstract_Comments@enhancement-rest-api-comment-' . $id);
         $widget->push($row);
-        $post = Typecho_Db::get()->fetchRow(Typecho_Db::get()->select()->from('table.contents')
-            ->where('cid = ?', $postId)->limit(1));
-        $postType = $post && $post['type'] === 'page' ? 'page' : 'post';
+        if ($postType === null) {
+            $post = Typecho_Db::get()->fetchRow(Typecho_Db::get()->select('type')->from('table.contents')
+                ->where('cid = ?', $postId)->limit(1));
+            $postType = $post && $post['type'] === 'page' ? 'page' : 'post';
+        } else {
+            $postType = $postType === 'page' ? 'page' : 'post';
+        }
         $avatar = 'https://www.gravatar.com/avatar/' . md5(strtolower(trim((string)$row['mail'])));
         $statuses = array('approved' => 'approved', 'waiting' => 'hold', 'spam' => 'spam');
         $status = isset($statuses[$row['status']]) ? $statuses[$row['status']] : $row['status'];
@@ -136,7 +140,7 @@ class Enhancement_RestApi_CommentHelper
         $contentWidget->push($post);
         $mapped = array(
             'type' => 'comment',
-            'permalink' => $contentWidget->path,
+            'permalink' => rawurldecode((string)$contentWidget->path),
             'text' => $content,
             'author' => self::parameter($request, $payload, 'author_name'),
             'mail' => self::parameter($request, $payload, 'author_email'),

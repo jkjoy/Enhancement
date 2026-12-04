@@ -9,13 +9,14 @@ CREATE TABLE IF NOT EXISTS `typecho_links` (
   `user` varchar(200) DEFAULT NULL COMMENT '自定义',
   `state` int(10) DEFAULT '1' COMMENT 'links状态',
   `order` int(10) UNSIGNED DEFAULT '0' COMMENT 'links排序',
-  PRIMARY KEY (`lid`)
-) ENGINE=MYISAM DEFAULT CHARSET=%charset%;
+  PRIMARY KEY (`lid`),
+  KEY `idx_links_state_order` (`state`, `order`)
+) ENGINE=InnoDB DEFAULT CHARSET=%charset%;
 
 CREATE TABLE IF NOT EXISTS `typecho_moments` (
   `mid` int(10) UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'moments表主键',
   `content` text NOT NULL COMMENT '内容',
-  `tags` varchar(200) DEFAULT NULL COMMENT '标签',
+  `tags` text DEFAULT NULL COMMENT '标签',
   `media` text DEFAULT NULL COMMENT '媒体JSON',
   `source` varchar(20) DEFAULT 'web' COMMENT '来源',
   `status` varchar(20) DEFAULT 'public' COMMENT '状态（public/private）',
@@ -23,8 +24,9 @@ CREATE TABLE IF NOT EXISTS `typecho_moments` (
   `longitude` varchar(20) DEFAULT NULL COMMENT '经度',
   `location_address` varchar(255) DEFAULT NULL COMMENT '定位地址',
   `created` int(10) UNSIGNED DEFAULT '0' COMMENT '创建时间',
-  PRIMARY KEY (`mid`)
-) ENGINE=MYISAM DEFAULT CHARSET=%charset%;
+  PRIMARY KEY (`mid`),
+  KEY `idx_moments_status_mid` (`status`, `mid`)
+) ENGINE=InnoDB DEFAULT CHARSET=%charset%;
 
 CREATE TABLE IF NOT EXISTS `typecho_qq_notify_queue` (
   `qid` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -34,5 +36,6 @@ CREATE TABLE IF NOT EXISTS `typecho_qq_notify_queue` (
   `last_error` varchar(255) DEFAULT NULL,
   `created` int(10) DEFAULT 0,
   `updated` int(10) DEFAULT 0,
-  PRIMARY KEY (`qid`)
-) ENGINE=MYISAM DEFAULT CHARSET=%charset%;
+  PRIMARY KEY (`qid`),
+  KEY `idx_qq_status_retries_qid` (`status`, `retries`, `qid`)
+) ENGINE=InnoDB DEFAULT CHARSET=%charset%;

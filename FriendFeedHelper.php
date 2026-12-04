@@ -499,7 +499,7 @@ class Enhancement_FriendFeedHelper
         }
         $text = preg_replace('/<(script|style)\b[^>]*>.*?<\/\1\s*>/is', ' ', $text);
         $text = preg_replace('/<\/?(?:p|div|br|li|h[1-6]|blockquote)\b[^>]*>/i', ' ', $text);
-        $text = strip_tags($text);
+        $text = preg_replace('/<(?:[a-zA-Z][a-zA-Z0-9:-]*(?:\s+[^>]*)?\/?|\/[a-zA-Z][a-zA-Z0-9:-]*|!--[\s\S]*?--)>/', ' ', $text);
         $text = trim(preg_replace('/[\s\p{Z}\x{0000}-\x{001f}\x{007f}]+/u', ' ', $text));
         if (function_exists('mb_substr')) {
             return mb_substr($text, 0, $limit, 'UTF-8');

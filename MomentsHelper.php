@@ -229,9 +229,26 @@ class Enhancement_MomentsHelper
         ));
     }
 
+    private const SCHEMA_VERSION = 'v2';
+
     public static function ensureTable()
     {
+        static $ensured = false;
+        if ($ensured) {
+            return;
+        }
+
         $db = Typecho_Db::get();
+        if (!class_exists('Enhancement_SettingsHelper') && is_file(__DIR__ . '/SettingsHelper.php')) {
+            require_once __DIR__ . '/SettingsHelper.php';
+        }
+        $schemaOptionName = 'enh:moments_schema';
+        if (class_exists('Enhancement_SettingsHelper')
+            && Enhancement_SettingsHelper::getInternalOption($db, $schemaOptionName) === self::SCHEMA_VERSION) {
+            $ensured = true;
+            return;
+        }
+
         $type = explode('_', $db->getAdapterName());
         $type = array_pop($type);
         $prefix = $db->getPrefix();
@@ -241,7 +258,10 @@ class Enhancement_MomentsHelper
             return;
         }
         $scripts = str_replace('typecho_', $prefix, $scripts);
-        $scripts = str_replace('%charset%', 'utf8', $scripts);
+        $charset = ('Mysql' === $type && class_exists('Enhancement_LifecycleHelper'))
+            ? Enhancement_LifecycleHelper::resolveMysqlCharset($db)
+            : 'utf8';
+        $scripts = str_replace('%charset%', $charset, $scripts);
         $scripts = explode(';', $scripts);
 
         foreach ($scripts as $script) {
@@ -258,6 +278,11 @@ class Enhancement_MomentsHelper
         self::ensureSourceColumn();
         self::ensureStatusColumn();
         self::ensureLocationColumns();
+
+        if (!class_exists('Enhancement_SettingsHelper')
+            || Enhancement_SettingsHelper::setInternalOption($db, $schemaOptionName, self::SCHEMA_VERSION)) {
+            $ensured = true;
+        }
     }
 
     private static function columnExists($db, $type, $table, $column, &$sqliteColumns = null)

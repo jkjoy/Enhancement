@@ -304,17 +304,69 @@ class Enhancement_FormHelper
 
     public static function validateHttpUrl($url)
     {
+        if (!is_scalar($url) && $url !== null) {
+            return false;
+        }
+
         $url = trim((string)$url);
-        if ($url === '') {
+        if ($url === '' || strlen($url) > 2048 || preg_match('/[\x00-\x20\x7f<>\\\\]/', $url)) {
             return false;
         }
 
-        if (!filter_var($url, FILTER_VALIDATE_URL)) {
+        $parts = @parse_url($url);
+        if (!is_array($parts)) {
             return false;
         }
 
-        $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
-        return in_array($scheme, array('http', 'https'), true);
+        $scheme = isset($parts['scheme']) ? strtolower((string)$parts['scheme']) : '';
+        $host = isset($parts['host']) ? trim((string)$parts['host']) : '';
+        if (!in_array($scheme, array('http', 'https'), true) || $host === '') {
+            return false;
+        }
+
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+
+        if (isset($parts['port']) && (!is_int($parts['port']) || $parts['port'] < 1 || $parts['port'] > 65535)) {
+            return false;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            return true;
+        }
+
+        if (preg_match('/^\[(.+)\]$/', $host, $ipMatch) && filter_var($ipMatch[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            return true;
+        }
+
+        $asciiHost = $host;
+        if (preg_match('/[^\x20-\x7e]/', $host)) {
+            if (preg_match('//u', $host) !== 1) {
+                return false;
+            }
+            if (function_exists('idn_to_ascii')) {
+                $variant = defined('INTL_IDNA_VARIANT_UTS46') ? INTL_IDNA_VARIANT_UTS46 : 0;
+                $converted = @idn_to_ascii($host, 0, $variant);
+                if (!is_string($converted) || $converted === '') {
+                    return false;
+                }
+                $asciiHost = $converted;
+            } else {
+                $labels = explode('.', rtrim($host, '.'));
+                if (count($labels) < 1) {
+                    return false;
+                }
+                foreach ($labels as $label) {
+                    if ($label === '' || preg_match('/[\s\/?#:@!$&\'()*+,;=]/u', $label)) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+        }
+
+        return filter_var($scheme . '://' . $asciiHost, FILTER_VALIDATE_URL) !== false;
     }
 
     public static function validateOptionalHttpUrl($url)

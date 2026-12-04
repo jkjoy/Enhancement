@@ -45,6 +45,9 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
 
     private function json($data, $status = 200)
     {
+        if (class_exists('Enhancement_SettingsHelper')) {
+            $status = Enhancement_SettingsHelper::httpStatusCode($status);
+        }
         $this->response->setStatus($status);
         $this->response->setContentType('application/json');
         Typecho_Response::getInstance()->sendHeaders();
@@ -155,6 +158,12 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
 
         // Check existence of links table
         try {
+            list($page, $per, $offset) = $this->get_pagination();
+            $state = $this->request->get('state');
+            if ($state !== null && $state !== '' && (int)$state !== 1) {
+                $this->json_list([], 0, $per);
+            }
+
             $select = $db->select()
                 ->from($prefix . 'links')
                 ->where('state = ?', 1);
@@ -163,13 +172,8 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
             if ($sort !== '') {
                 $select->where('sort = ?', $sort);
             }
-            $state = $this->request->get('state');
-            if ($state !== null && $state !== '') {
-                $select->where('state = ?', (int)$state);
-            }
             $countSelect = clone $select;
             $count = $db->fetchObject($countSelect->select(['COUNT(1)' => 'cnt']))->cnt;
-            list($page, $per, $offset) = $this->get_pagination();
             $select->order('order', Typecho_Db::SORT_ASC);
             $select->limit($per)->offset($offset);
 
@@ -193,8 +197,8 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
                     'visible' => isset($r['state']) && (int)$r['state'] === 1 ? 'yes' : 'no',
                     'rating' => 0,
                     'sort_order' => isset($r['order']) ? (int)$r['order'] : 0,
-                    'created_at' => date('c', time()),
-                    'updated_at' => date('c', time()),
+                    'created_at' => $this->format_site_date(time()),
+                    'updated_at' => $this->format_site_date(time()),
                     '_links' => [
                         'self' => [
                             ['href' => $baseUrl . '/wp-json/wp/v2/links/' . $linkId]
@@ -242,9 +246,11 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
                 $order === 'asc' ? Typecho_Db::SORT_ASC : Typecho_Db::SORT_DESC);
             $rows = $this->db->fetchAll($select->limit($per)->offset($offset));
             $count = $this->db->fetchObject(Enhancement_RestApi_CommentHelper::query($this->request, true))->cnt;
+            $postTypes = $this->load_comment_post_types($rows);
             $items = [];
             foreach ($rows as $row) {
-                $items[] = Enhancement_RestApi_CommentHelper::format($row);
+                $cid = (int)$row['cid'];
+                $items[] = Enhancement_RestApi_CommentHelper::format($row, isset($postTypes[$cid]) ? $postTypes[$cid] : null);
             }
             $this->json_list($items, $count, $per);
         } catch (Typecho_Widget_Exception $e) {
@@ -270,12 +276,12 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
     public function users()
     {
         list($page, $per, $offset) = $this->get_pagination();
-        $select = $this->db->select()->from('table.users');
+        $select = $this->db->select('uid', 'screenName', 'url', 'mail')->from('table.users');
 
         $search = trim((string)$this->request->get('search', ''));
         if ($search !== '') {
             $kw = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
-            $select->where('(name LIKE ? OR screenName LIKE ?)', $kw, $kw);
+            $select->where('screenName LIKE ?', $kw);
         }
 
         $countSelect = clone $select;
@@ -299,7 +305,7 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
     public function user()
     {
         $uid = (int)$this->request->get('uid');
-        $u = $this->db->fetchRow($this->db->select()->from('table.users')->where('uid = ?', $uid)->limit(1));
+        $u = $this->db->fetchRow($this->db->select('uid', 'screenName', 'url', 'mail')->from('table.users')->where('uid = ?', $uid)->limit(1));
         if (!$u) {
             $this->json(['code' => 'not_found', 'message' => 'User not found'], 404);
         }
@@ -308,10 +314,11 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
 
     private function build_user_row($u, $description)
     {
+        $uid = (int)$u['uid'];
         return [
-            'id' => (int)$u['uid'],
+            'id' => $uid,
             'name' => $u['screenName'],
-            'slug' => $u['name'],
+            'slug' => 'user-' . $uid,
             'url' => $u['url'],
             'description' => $description,
             'link' => $u['url'],
@@ -322,6 +329,132 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
             ],
             'meta' => (object)[],
         ];
+    }
+
+    private function format_site_date($timestamp)
+    {
+        return gmdate('Y-m-d\\TH:i:s', (int)$timestamp + (int)$this->options->timezone);
+    }
+
+    private function format_gmt_date($timestamp)
+    {
+        return gmdate('Y-m-d\\TH:i:s', (int)$timestamp);
+    }
+
+    private function load_comment_post_types(array $rows)
+    {
+        $cids = [];
+        foreach ($rows as $row) {
+            $cid = isset($row['cid']) ? (int)$row['cid'] : 0;
+            if ($cid > 0) {
+                $cids[$cid] = $cid;
+            }
+        }
+        if (empty($cids)) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($cids), '?'));
+        $posts = $this->db->fetchAll(
+            $this->db->select('cid', 'type')->from('table.contents')
+                ->where('cid IN (' . $ph . ')', ...array_values($cids))
+        );
+        $map = [];
+        foreach (is_array($posts) ? $posts : [] as $post) {
+            $map[(int)$post['cid']] = $post['type'];
+        }
+        return $map;
+    }
+
+    private function preload_post_context(array $rows)
+    {
+        $cids = [];
+        $uids = [];
+        foreach ($rows as $row) {
+            $cid = isset($row['cid']) ? (int)$row['cid'] : 0;
+            $uid = isset($row['authorId']) ? (int)$row['authorId'] : 0;
+            if ($cid > 0) {
+                $cids[$cid] = $cid;
+            }
+            if ($uid > 0) {
+                $uids[$uid] = $uid;
+            }
+        }
+
+        $authors = [];
+        if (!empty($uids)) {
+            $ph = implode(',', array_fill(0, count($uids), '?'));
+            $userRows = $this->db->fetchAll(
+                $this->db->select('uid', 'screenName', 'url')->from('table.users')
+                    ->where('uid IN (' . $ph . ')', ...array_values($uids))
+            );
+            foreach (is_array($userRows) ? $userRows : [] as $u) {
+                $authors[(int)$u['uid']] = $u;
+            }
+        }
+
+        $summaries = [];
+        $terms = [];
+        if (!empty($cids)) {
+            $cidList = array_values($cids);
+            $ph = implode(',', array_fill(0, count($cidList), '?'));
+            $fieldRows = $this->db->fetchAll(
+                $this->db->select('cid', 'type', 'str_value', 'int_value', 'float_value')->from('table.fields')
+                    ->where('cid IN (' . $ph . ')', ...$cidList)
+                    ->where('name = ?', 'summary')
+            );
+            foreach (is_array($fieldRows) ? $fieldRows : [] as $f) {
+                $cid = (int)$f['cid'];
+                if (!array_key_exists($cid, $summaries)) {
+                    $summaries[$cid] = $this->extract_field_value($f);
+                }
+            }
+
+            $relRows = $this->db->fetchAll(
+                $this->db->select('table.relationships.cid', 'table.metas.mid', 'table.metas.type')
+                    ->from('table.relationships')
+                    ->join('table.metas', 'table.relationships.mid = table.metas.mid')
+                    ->where('table.relationships.cid IN (' . $ph . ')', ...$cidList)
+            );
+            foreach ($cidList as $cid) {
+                $terms[$cid] = [[], []];
+            }
+            foreach (is_array($relRows) ? $relRows : [] as $r) {
+                $cid = (int)$r['cid'];
+                if ($r['type'] === 'category') {
+                    $terms[$cid][0][] = (int)$r['mid'];
+                } elseif ($r['type'] === 'tag') {
+                    $terms[$cid][1][] = (int)$r['mid'];
+                }
+            }
+        }
+
+        return ['authors' => $authors, 'summaries' => $summaries, 'terms' => $terms];
+    }
+
+    private function extract_field_value(array $f)
+    {
+        switch ($f['type']) {
+            case 'int':
+                return isset($f['int_value']) ? (string)$f['int_value'] : '';
+            case 'float':
+                return isset($f['float_value']) ? (string)$f['float_value'] : '';
+            case 'str':
+            default:
+                return isset($f['str_value']) ? (string)$f['str_value'] : '';
+        }
+    }
+
+    private function parse_id_list($param)
+    {
+        $ids = [];
+        foreach (explode(',', (string)$param) as $part) {
+            $part = trim($part);
+            if ($part === '') {
+                continue;
+            }
+            $ids[] = ctype_digit($part) ? (int)$part : 0;
+        }
+        return array_values(array_unique($ids));
     }
 
     private function content_permalink($row)
@@ -340,24 +473,31 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
             && (!isset($row['password']) || (string)$row['password'] === '');
     }
 
-    private function build_post_row($row)
+    private function build_post_row($row, ?array $context = null)
     {
+        $cid = (int)$row['cid'];
+        $authorId = (int)$row['authorId'];
         $permalink = $this->content_permalink($row);
-        $author = $this->db->fetchRow($this->db->select()
-            ->from('table.users')->where('uid = ?', $row['authorId'])->limit(1));
-        $summary = $this->get_custom_field((int)$row['cid'], 'summary');
+        if ($context !== null) {
+            $author = isset($context['authors'][$authorId]) ? $context['authors'][$authorId] : null;
+            $summary = array_key_exists($cid, $context['summaries']) ? $context['summaries'][$cid] : null;
+            list($catIds, $tagIds) = isset($context['terms'][$cid]) ? $context['terms'][$cid] : [[], []];
+        } else {
+            $author = $this->db->fetchRow($this->db->select('uid', 'screenName', 'url')
+                ->from('table.users')->where('uid = ?', $authorId)->limit(1));
+            $summary = $this->get_custom_field($cid, 'summary');
+            list($catIds, $tagIds) = $this->get_post_terms($cid);
+        }
         // Previously generated summaries may already contain hidden reply text.
         $hasReply = stripos((string)$row['text'], '[reply]') !== false;
         $excerpt = $hasReply ? '' : Enhancement_ShortcodeHelper::hideReplyContent((string)$summary);
-        // terms
-        list($catIds, $tagIds) = $this->get_post_terms((int)$row['cid']);
 
         $item = [
-            'id' => (int)$row['cid'],
-            'date' => date('c', $row['created']),
-            'date_gmt' => gmdate('c', $row['created']),
-            'modified' => date('c', $row['modified']),
-            'modified_gmt' => gmdate('c', $row['modified']),
+            'id' => $cid,
+            'date' => $this->format_site_date($row['created']),
+            'date_gmt' => $this->format_gmt_date($row['created']),
+            'modified' => $this->format_site_date($row['modified']),
+            'modified_gmt' => $this->format_gmt_date($row['modified']),
             'slug' => $row['slug'],
             'status' => $row['status'] === 'publish' ? 'publish' : $row['status'],
             'type' => $row['type'],
@@ -448,6 +588,28 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
         if ($search !== '') {
             $kw = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
             $select->where("(table.contents.title LIKE ? OR table.contents.text LIKE ?)", $kw, $kw);
+
+            $replyCheck = clone $select;
+            $replyRows = $this->db->fetchAll(
+                $replyCheck->select('table.contents.cid', 'table.contents.title', 'table.contents.text')
+                    ->where('table.contents.text LIKE ?', '%[reply%')
+            );
+            $hiddenMatchCids = [];
+            $containsText = static function ($haystack, $needle) {
+                return function_exists('mb_stripos')
+                    ? mb_stripos((string)$haystack, (string)$needle, 0, 'UTF-8') !== false
+                    : stripos((string)$haystack, (string)$needle) !== false;
+            };
+            foreach (is_array($replyRows) ? $replyRows : [] as $replyRow) {
+                $visibleText = Enhancement_ShortcodeHelper::hideReplyContent((string)$replyRow['text']);
+                if (!$containsText($replyRow['title'], $search) && !$containsText($visibleText, $search)) {
+                    $hiddenMatchCids[] = (int)$replyRow['cid'];
+                }
+            }
+            if (!empty($hiddenMatchCids)) {
+                $ph = implode(',', array_fill(0, count($hiddenMatchCids), '?'));
+                $select->where('NOT(table.contents.cid IN (' . $ph . '))', ...$hiddenMatchCids);
+            }
         }
         // filter by slug (WordPress often uses ?slug=foo)
         $slug = trim((string)$this->request->get('slug', ''));
@@ -462,7 +624,7 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
         // include / exclude by content id
         $includeParam = trim((string)$this->request->get('include', ''));
         if ($includeParam !== '') {
-            $includeIds = array_filter(array_map('intval', explode(',', $includeParam)));
+            $includeIds = $this->parse_id_list($includeParam);
             if (!empty($includeIds)) {
                 $ph = implode(',', array_fill(0, count($includeIds), '?'));
                 $select->where('table.contents.cid IN (' . $ph . ')', ...$includeIds);
@@ -470,7 +632,7 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
         }
         $excludeParam = trim((string)$this->request->get('exclude', ''));
         if ($excludeParam !== '') {
-            $excludeIds = array_filter(array_map('intval', explode(',', $excludeParam)));
+            $excludeIds = $this->parse_id_list($excludeParam);
             if (!empty($excludeIds)) {
                 $ph = implode(',', array_fill(0, count($excludeIds), '?'));
                 // Keep NOT adjacent to '(' so Typecho does not quote it as a column.
@@ -484,8 +646,8 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
         // taxonomy filters (ids separated by comma)
         $catParam = trim((string)$this->request->get('categories', ''));
         $tagParam = trim((string)$this->request->get('tags', ''));
-        $catIds = $catParam !== '' ? array_filter(array_map('intval', explode(',', $catParam))) : [];
-        $tagIds = $tagParam !== '' ? array_filter(array_map('intval', explode(',', $tagParam))) : [];
+        $catIds = $catParam !== '' ? $this->parse_id_list($catParam) : [];
+        $tagIds = $tagParam !== '' ? $this->parse_id_list($tagParam) : [];
         $needsTermJoin = (!empty($catIds) || !empty($tagIds) || $tagSlug !== '');
         if ($needsTermJoin) {
             $select->join('table.relationships', 'table.relationships.cid = table.contents.cid')
@@ -512,7 +674,7 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
         $countSelect = clone $select;
         $count = $this->db->fetchObject($countSelect->select(['COUNT(DISTINCT table.contents.cid)' => 'cnt']))->cnt;
         if ($needsTermJoin) {
-            $select->group('table.contents.cid');
+            $select->select('DISTINCT table.contents.*');
         }
 
         // orderby/order for posts/pages
@@ -529,9 +691,10 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
         $select->limit($per)->offset($offset);
 
         $rows = $this->db->fetchAll($select);
+        $context = $this->preload_post_context($rows);
         $items = [];
         foreach ($rows as $row) {
-            $items[] = $this->build_post_row($row);
+            $items[] = $this->build_post_row($row, $context);
         }
 
         $this->json_list($items, $count, $per);
@@ -586,9 +749,10 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
         $rows = $this->db->fetchAll($select->order('table.contents.created', Typecho_Db::SORT_DESC)
             ->limit($per)->offset($offset));
 
+        $context = $this->preload_post_context($rows);
         $items = [];
         foreach ($rows as $row) {
-            $items[] = $this->build_post_row($row);
+            $items[] = $this->build_post_row($row, $context);
         }
 
         $this->json_list($items, $count, $per);
@@ -596,11 +760,13 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
 
     private function build_term_row($row, $taxonomy)
     {
+        $linkRow = $row;
+        $linkRow['slug'] = urlencode((string)$row['slug']);
         return [
             'id' => (int)$row['mid'],
             'count' => (int)$row['count'],
             'description' => $row['description'],
-            'link' => Typecho_Router::url($taxonomy, $row, $this->options->index),
+            'link' => Typecho_Router::url($taxonomy, $linkRow, $this->options->index),
             'name' => $row['name'],
             'slug' => $row['slug'],
             'taxonomy' => $taxonomy === 'category' ? 'category' : 'post_tag',
@@ -626,8 +792,8 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
         // include / exclude by term ids
         $includeParam = trim((string)$this->request->get('include', ''));
         $excludeParam = trim((string)$this->request->get('exclude', ''));
-        $includeIds = $includeParam !== '' ? array_filter(array_map('intval', explode(',', $includeParam))) : [];
-        $excludeIds = $excludeParam !== '' ? array_filter(array_map('intval', explode(',', $excludeParam))) : [];
+        $includeIds = $includeParam !== '' ? $this->parse_id_list($includeParam) : [];
+        $excludeIds = $excludeParam !== '' ? $this->parse_id_list($excludeParam) : [];
         if (!empty($includeIds)) {
             $in = implode(',', array_map('intval', $includeIds));
             $select->where("table.metas.mid IN ($in)");
@@ -665,7 +831,7 @@ class Enhancement_RestApi_Action extends Typecho_Widget implements Widget_Interf
         $countSelect = clone $select;
         $count = $this->db->fetchObject($countSelect->select(['COUNT(DISTINCT table.metas.mid)' => 'cnt']))->cnt;
         if ($postId > 0) {
-            $select->group('table.metas.mid');
+            $select->select('DISTINCT table.metas.*');
         }
 
         // orderby/order

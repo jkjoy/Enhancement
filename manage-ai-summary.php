@@ -208,7 +208,7 @@ include 'manage-page-start.php';
                                                 </a>
                                             </td>
                                             <td><?php echo htmlspecialchars($statusText, ENT_QUOTES, 'UTF-8'); ?></td>
-                                            <td><?php echo isset($post['created']) && intval($post['created']) > 0 ? date('Y-m-d H:i', intval($post['created'])) : ''; ?></td>
+                                            <td><?php echo isset($post['created']) && intval($post['created']) > 0 ? (new Typecho_Date(intval($post['created'])))->format('Y-m-d H:i') : ''; ?></td>
                                             <td style="color:<?php echo $summaryColor; ?>;"><?php echo htmlspecialchars($summaryPreview, ENT_QUOTES, 'UTF-8'); ?></td>
                                         </tr>
                                     <?php endforeach; ?>

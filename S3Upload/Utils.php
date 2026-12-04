@@ -23,8 +23,7 @@ class Enhancement_S3Upload_Utils
 
         $logFiles = array(
             __TYPECHO_ROOT_DIR__ . '/usr/logs/enhancement-s3upload.log',
-            dirname(__DIR__) . '/enhancement-s3upload.log',
-            rtrim((string)sys_get_temp_dir(), '/\\') . '/enhancement-s3upload.log'
+            rtrim((string)sys_get_temp_dir(), '/\\') . '/enhancement-s3upload-' . substr(hash('sha256', __TYPECHO_ROOT_DIR__), 0, 12) . '.log'
         );
 
         foreach ($logFiles as $logFile) {
@@ -56,7 +55,9 @@ class Enhancement_S3Upload_Utils
         if (function_exists('finfo_open')) {
             $finfo = finfo_open(FILEINFO_MIME_TYPE);
             $mime = finfo_file($finfo, $file);
-            finfo_close($finfo);
+            if (PHP_VERSION_ID < 80000 && is_resource($finfo)) {
+                finfo_close($finfo);
+            }
             return $mime;
         }
         

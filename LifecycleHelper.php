@@ -53,7 +53,9 @@ class Enhancement_LifecycleHelper
     {
         $plugins = Typecho_Plugin::export();
         $hooks = array('excerpt' => 'hideReplyForExcerpt', 'excerptEx' => 'parseExcerpt');
-        $normalize = function (&$callbacks, $target, $replaceLegacy) {
+        $changed = false;
+        $normalize = function (&$callbacks, $target, $replaceLegacy) use (&$changed) {
+            $original = $callbacks;
             $callbacks = is_array($callbacks) ? $callbacks : array();
             $found = false;
             foreach ($callbacks as $position => $existing) {
@@ -73,6 +75,9 @@ class Enhancement_LifecycleHelper
                 $weight = $callbacks ? max(array_map('floatval', array_keys($callbacks))) + 0.001 : 0;
                 $callbacks[(string)$weight] = $target;
             }
+            if ($callbacks !== $original) {
+                $changed = true;
+            }
         };
         foreach ($hooks as $hook => $method) {
             $key = 'Widget_Abstract_Contents:' . $hook;
@@ -87,11 +92,14 @@ class Enhancement_LifecycleHelper
                 foreach ($plugins['handles'][$key] as $position => $existing) {
                     if ($existing === $target) {
                         unset($plugins['handles'][$key][$position]);
+                        $changed = true;
                     }
                 }
             }
         }
-        Typecho_Plugin::init($plugins);
+        if ($changed || $activating) {
+            Typecho_Plugin::init($plugins);
+        }
         if ($activating) {
             foreach ($hooks as $hook => $method) {
                 Typecho_Plugin::factory('Widget_Abstract_Contents')->{$hook} = array('Enhancement_ContentParseHelper', $method);
@@ -164,7 +172,7 @@ class Enhancement_LifecycleHelper
         }
     }
 
-    private static function encodeCorePluginsOption(array $plugins)
+    public static function encodeCorePluginsOption(array $plugins)
     {
         if (class_exists('\\Typecho\\Plugin', false)) {
             $encoded = json_encode($plugins);
@@ -225,6 +233,19 @@ class Enhancement_LifecycleHelper
         self::dropTables($deleteLinksTable, $deleteMomentsTable, $deleteQqQueueTable);
     }
 
+    public static function resolveMysqlCharset($db): string
+    {
+        try {
+            $row = $db->fetchRow("SHOW CHARACTER SET LIKE 'utf8mb4'");
+            if (is_array($row) && !empty($row)) {
+                return 'utf8mb4';
+            }
+        } catch (Exception $e) {
+            // Fall back cleanly if privileges restrict character set inspection.
+        }
+        return 'utf8';
+    }
+
     public static function install()
     {
         $installDb = Typecho_Db::get();
@@ -233,7 +254,8 @@ class Enhancement_LifecycleHelper
         $prefix = $installDb->getPrefix();
         $scripts = file_get_contents(__DIR__ . '/sql/' . $type . '.sql');
         $scripts = str_replace('typecho_', $prefix, $scripts);
-        $scripts = str_replace('%charset%', 'utf8', $scripts);
+        $charset = ('Mysql' === $type) ? self::resolveMysqlCharset($installDb) : 'utf8';
+        $scripts = str_replace('%charset%', $charset, $scripts);
         $scripts = explode(';', $scripts);
 
         try {
@@ -277,7 +299,14 @@ class Enhancement_LifecycleHelper
         $quote = 'Pgsql' == array_pop($type) ? '"' : '`';
 
         try {
-            foreach (array('links' => $deleteLinksTable, 'moments' => $deleteMomentsTable, 'qq_notify_queue' => $deleteQqQueueTable) as $table => $drop) {
+            $tables = array(
+                'links' => $deleteLinksTable,
+                'moments' => $deleteMomentsTable,
+                'bot_moment_drafts' => $deleteMomentsTable,
+                'bot_moments_receipts' => $deleteMomentsTable,
+                'qq_notify_queue' => $deleteQqQueueTable
+            );
+            foreach ($tables as $table => $drop) {
                 if ($drop) {
                     $db->query('DROP TABLE IF EXISTS ' . $quote . $prefix . $table . $quote);
                 }

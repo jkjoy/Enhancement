@@ -28,6 +28,10 @@ class Enhancement_ShortcodeHelper
             return $content;
         }
 
+        if (strpos($content, '[') === false && stripos($content, '<!--enhancement-reply-start-->') === false) {
+            return $content;
+        }
+
         if (stripos($content, '[reply]') !== false || stripos($content, '<!--enhancement-reply-start-->') !== false) {
             if (!self::canViewerAccessReplyShortcode($widget)) {
                 $content = self::hideReplyContent($content, self::replyLockedNotice());
@@ -36,123 +40,152 @@ class Enhancement_ShortcodeHelper
             }
         }
 
-        $content = self::replaceCalloutShortcode($content, 'primary', 'important');
-        $content = self::replaceCalloutShortcode($content, 'success', 'success');
-        $content = self::replaceCalloutShortcode($content, 'info', 'info');
-        $content = self::replaceCalloutShortcode($content, 'danger', 'danger');
+        foreach (array('primary' => 'important', 'success' => 'success', 'info' => 'info', 'danger' => 'danger') as $name => $theme) {
+            if (stripos($content, '[' . $name) !== false) {
+                $content = self::replaceCalloutShortcode($content, $name, $theme);
+            }
+        }
 
-        $content = preg_replace_callback(
-            '/\[article\s+id=["\']?(\d+)["\']?\s*\]/i',
-            function ($matches) {
-                $cid = isset($matches[1]) ? intval($matches[1]) : 0;
-                if ($cid <= 0) {
-                    return '';
-                }
+        if (stripos($content, '[article') !== false) {
+            $content = self::replaceArticleShortcodes($content);
+        }
 
-                try {
-                    $db = Typecho_Db::get();
-                    $row = $db->fetchRow(
-                        $db->select()
-                            ->from('table.contents')
-                            ->where('cid = ?', $cid)
-                            ->where('type = ?', 'post')
-                            ->where('status = ?', 'publish')
-                            ->where('created <= ?', time())
-                            ->where('(password IS NULL OR password = ?)', '')
-                            ->limit(1)
-                    );
-
-                    if (!is_array($row) || empty($row)) {
+        if (stripos($content, '[github') !== false) {
+            $content = preg_replace_callback(
+                '/\[github\s*=\s*([A-Za-z0-9_.\-]+\/[A-Za-z0-9_.\-]+)\s*\]/i',
+                function ($matches) {
+                    $repo = isset($matches[1]) ? trim((string)$matches[1]) : '';
+                    if ($repo === '' || strpos($repo, '/') === false) {
                         return '';
                     }
 
-                    $title = isset($row['title']) ? trim((string)$row['title']) : '';
-                    if ($title === '') {
-                        $title = '未命名文章';
+                    $parts = explode('/', $repo, 2);
+                    $owner = isset($parts[0]) ? trim((string)$parts[0]) : '';
+                    $name = isset($parts[1]) ? trim((string)$parts[1]) : '';
+                    if ($owner === '' || $name === '') {
+                        return '';
                     }
 
-                    $permalink = '';
-                    $archive = Typecho_Widget::widget('Widget_Abstract_Contents@enhancement-article-ref-' . $cid);
-                    if (method_exists($archive, 'filter')) {
-                        $archive->push($row);
-                        if (isset($archive->permalink)) {
-                            $permalink = (string)$archive->permalink;
-                        }
-                    }
+                    $repoUrl = 'https://github.com/' . rawurlencode($owner) . '/' . rawurlencode($name);
+                    $cardUrl = 'https://githubcard.com/' . rawurlencode($owner) . '/' . rawurlencode($name) . '.svg';
 
-                    if ($permalink === '') {
-                        $options = Typecho_Widget::widget('Widget_Options');
-                        $permalink = Typecho_Common::url('?cid=' . $cid, $options->index);
-                    }
-
-                    return '<a class="enhancement-shortcode enhancement-article-ref" href="'
-                        . htmlspecialchars((string)$permalink, ENT_QUOTES, 'UTF-8')
-                        . '">'
-                        . '📄 ' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8')
+                    return '<a class="enhancement-shortcode enhancement-github-card-link" href="'
+                        . htmlspecialchars($repoUrl, ENT_QUOTES, 'UTF-8')
+                        . '" target="_blank" rel="noopener noreferrer">'
+                        . '<img class="enhancement-github-card" src="'
+                        . htmlspecialchars($cardUrl, ENT_QUOTES, 'UTF-8')
+                        . '" alt="'
+                        . htmlspecialchars($repo, ENT_QUOTES, 'UTF-8')
+                        . '" loading="lazy" decoding="async" />'
                         . '</a>';
-                } catch (Exception $e) {
-                    return '';
-                }
-            },
-            $content
-        );
+                },
+                $content
+            );
+        }
 
-        $content = preg_replace_callback(
-            '/\[github\s*=\s*([A-Za-z0-9_.\-]+\/[A-Za-z0-9_.\-]+)\s*\]/i',
-            function ($matches) {
-                $repo = isset($matches[1]) ? trim((string)$matches[1]) : '';
-                if ($repo === '' || strpos($repo, '/') === false) {
-                    return '';
-                }
+        if (stripos($content, '[download') !== false) {
+            $content = preg_replace_callback(
+                "/\\[download([^\\]]*)\\]([\\s\\S]*?)\\[\\/download\\]/i",
+                function ($matches) {
+                    $rawAttributes = isset($matches[1]) ? (string)$matches[1] : '';
+                    $rawBody = isset($matches[2]) ? (string)$matches[2] : '';
+                    $rawUrl = self::extractDownloadShortcodeUrl($rawBody);
+                    if ($rawUrl === '') {
+                        return '';
+                    }
 
-                $parts = explode('/', $repo, 2);
-                $owner = isset($parts[0]) ? trim((string)$parts[0]) : '';
-                $name = isset($parts[1]) ? trim((string)$parts[1]) : '';
-                if ($owner === '' || $name === '') {
-                    return '';
-                }
+                    $attributes = self::parseShortcodeAttributes($rawAttributes);
+                    $fileName = isset($attributes['file']) ? (string)$attributes['file'] : '';
+                    $size = isset($attributes['size']) ? (string)$attributes['size'] : '';
 
-                $repoUrl = 'https://github.com/' . rawurlencode($owner) . '/' . rawurlencode($name);
-                $cardUrl = 'https://githubcard.com/' . rawurlencode($owner) . '/' . rawurlencode($name) . '.svg';
+                    $card = self::renderDownloadShortcodeCard($rawUrl, $fileName, $size);
+                    if ($card === '') {
+                        return isset($matches[0]) ? (string)$matches[0] : '';
+                    }
 
-                return '<a class="enhancement-shortcode enhancement-github-card-link" href="'
-                    . htmlspecialchars($repoUrl, ENT_QUOTES, 'UTF-8')
-                    . '" target="_blank" rel="noopener noreferrer">'
-                    . '<img class="enhancement-github-card" src="'
-                    . htmlspecialchars($cardUrl, ENT_QUOTES, 'UTF-8')
-                    . '" alt="'
-                    . htmlspecialchars($repo, ENT_QUOTES, 'UTF-8')
-                    . '" loading="lazy" decoding="async" />'
-                    . '</a>';
-            },
-            $content
-        );
-
-        $content = preg_replace_callback(
-            "/\\[download([^\\]]*)\\]([\\s\\S]*?)\\[\\/download\\]/i",
-            function ($matches) {
-                $rawAttributes = isset($matches[1]) ? (string)$matches[1] : '';
-                $rawBody = isset($matches[2]) ? (string)$matches[2] : '';
-                $rawUrl = self::extractDownloadShortcodeUrl($rawBody);
-                if ($rawUrl === '') {
-                    return '';
-                }
-
-                $attributes = self::parseShortcodeAttributes($rawAttributes);
-                $fileName = isset($attributes['file']) ? (string)$attributes['file'] : '';
-                $size = isset($attributes['size']) ? (string)$attributes['size'] : '';
-
-                $card = self::renderDownloadShortcodeCard($rawUrl, $fileName, $size);
-                if ($card === '') {
-                    return isset($matches[0]) ? (string)$matches[0] : '';
-                }
-
-                return $card;
-            },
-            $content
-        );
+                    return $card;
+                },
+                $content
+            );
+        }
 
         return $content;
+    }
+
+    private static function replaceArticleShortcodes(string $content): string
+    {
+        $pattern = '/\[article\s+id=["\']?(\d+)["\']?\s*\]/i';
+        if (!preg_match_all($pattern, $content, $allMatches) || empty($allMatches[1])) {
+            return $content;
+        }
+
+        $cids = array();
+        foreach ($allMatches[1] as $rawCid) {
+            $cid = intval($rawCid);
+            if ($cid > 0) {
+                $cids[$cid] = $cid;
+            }
+        }
+        $cids = array_values($cids);
+        $renderedByCid = array();
+        if (!empty($cids)) {
+            try {
+                $db = Typecho_Db::get();
+                $rows = $db->fetchAll(
+                    $db->select()
+                        ->from('table.contents')
+                        ->where('cid IN ?', $cids)
+                        ->where('type = ?', 'post')
+                        ->where('status = ?', 'publish')
+                        ->where('created <= ?', time())
+                        ->where('(password IS NULL OR password = ?)', '')
+                );
+                if (is_array($rows)) {
+                    $options = Typecho_Widget::widget('Widget_Options');
+                    foreach ($rows as $row) {
+                        $cid = isset($row['cid']) ? intval($row['cid']) : 0;
+                        if ($cid <= 0) {
+                            continue;
+                        }
+                        $title = isset($row['title']) ? trim((string)$row['title']) : '';
+                        if ($title === '') {
+                            $title = '未命名文章';
+                        }
+
+                        $permalink = '';
+                        $archive = Typecho_Widget::widget('Widget_Abstract_Contents@enhancement-article-ref-' . $cid);
+                        if (method_exists($archive, 'filter')) {
+                            $archive->push($row);
+                            if (isset($archive->permalink)) {
+                                $permalink = (string)$archive->permalink;
+                            }
+                        }
+                        if ($permalink === '') {
+                            $permalink = Typecho_Common::url('?cid=' . $cid, $options->index);
+                        }
+
+                        $renderedByCid[$cid] = '<a class="enhancement-shortcode enhancement-article-ref" href="'
+                            . htmlspecialchars((string)$permalink, ENT_QUOTES, 'UTF-8')
+                            . '">'
+                            . '📄 ' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8')
+                            . '</a>';
+                    }
+                }
+            } catch (Exception $e) {
+                return preg_replace($pattern, '', $content) ?? $content;
+            }
+        }
+
+        $replaced = preg_replace_callback(
+            $pattern,
+            static function ($matches) use ($renderedByCid) {
+                $cid = isset($matches[1]) ? intval($matches[1]) : 0;
+                return ($cid > 0 && isset($renderedByCid[$cid])) ? $renderedByCid[$cid] : '';
+            },
+            $content
+        );
+
+        return is_string($replaced) ? $replaced : $content;
     }
 
     private static function renderUnlockedReplyContent($content): string

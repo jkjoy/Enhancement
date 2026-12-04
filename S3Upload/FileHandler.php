@@ -202,7 +202,11 @@ class Enhancement_S3Upload_FileHandler
         if (self::canBuildRemoteAttachmentUrl()) {
             $url = self::attachmentHandle($content);
             if ($url !== '') {
-                $data = @file_get_contents($url);
+                $context = stream_context_create(array(
+                    'http' => array('timeout' => 10),
+                    'ssl' => array('verify_peer' => true, 'verify_peer_name' => true)
+                ));
+                $data = @file_get_contents($url, false, $context);
                 if (is_string($data)) {
                     return $data;
                 }
@@ -270,7 +274,7 @@ class Enhancement_S3Upload_FileHandler
             return false;
         }
 
-        $fileName = sprintf('%u', crc32(uniqid((string)mt_rand(), true))) . '.' . $ext;
+        $fileName = bin2hex(random_bytes(8)) . '.' . $ext;
         $fullPath = $path . '/' . $fileName;
 
         if (!self::storeLocalFile($file, $fullPath)) {
@@ -439,6 +443,63 @@ class Enhancement_S3Upload_FileHandler
         return strpos(strtolower(trim((string)$mime)), 'image/') === 0;
     }
 
+    private static function isAnimatedGif($path): bool
+    {
+        $handle = @fopen($path, 'rb');
+        if (!$handle) {
+            return false;
+        }
+        $count = 0;
+        try {
+            while (!feof($handle) && $count < 2) {
+                $chunk = fread($handle, 102400);
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+                $count += preg_match_all('/\x00\x21\xF9\x04.{4}\x00(?:\x2C|\x21)/s', $chunk);
+            }
+        } finally {
+            fclose($handle);
+        }
+        return $count > 1;
+    }
+
+    private static function applyExifOrientation($image, $src)
+    {
+        if (!function_exists('exif_read_data') || !function_exists('imagerotate')) {
+            return $image;
+        }
+        $exif = @exif_read_data($src);
+        $orientation = is_array($exif) && isset($exif['Orientation']) ? (int)$exif['Orientation'] : 1;
+        if ($orientation <= 1) {
+            return $image;
+        }
+        $flipMode = null;
+        $angle = 0;
+        switch ($orientation) {
+            case 2: $flipMode = defined('IMG_FLIP_HORIZONTAL') ? IMG_FLIP_HORIZONTAL : null; break;
+            case 3: $angle = 180; break;
+            case 4: $flipMode = defined('IMG_FLIP_VERTICAL') ? IMG_FLIP_VERTICAL : null; break;
+            case 5: $flipMode = defined('IMG_FLIP_VERTICAL') ? IMG_FLIP_VERTICAL : null; $angle = 270; break;
+            case 6: $angle = 270; break;
+            case 7: $flipMode = defined('IMG_FLIP_HORIZONTAL') ? IMG_FLIP_HORIZONTAL : null; $angle = 270; break;
+            case 8: $angle = 90; break;
+        }
+        if ($flipMode !== null && function_exists('imageflip')) {
+            @imageflip($image, $flipMode);
+        }
+        if ($angle !== 0) {
+            $rotated = @imagerotate($image, $angle, 0);
+            if ($rotated) {
+                if (PHP_VERSION_ID < 80000) {
+                    imagedestroy($image);
+                }
+                return $rotated;
+            }
+        }
+        return $image;
+    }
+
     private static function convertToWebp($src, $dest, $mime, $quality = 85)
     {
         if (!extension_loaded('gd') || !function_exists('imagewebp')) {
@@ -453,6 +514,9 @@ class Enhancement_S3Upload_FileHandler
         try {
             if ($mime === 'image/jpeg' || $mime === 'image/jpg') {
                 $image = @imagecreatefromjpeg($src);
+                if ($image) {
+                    $image = self::applyExifOrientation($image, $src);
+                }
             } elseif ($mime === 'image/png') {
                 $image = @imagecreatefrompng($src);
                 if ($image) {
@@ -461,6 +525,9 @@ class Enhancement_S3Upload_FileHandler
                     imagesavealpha($image, true);
                 }
             } elseif ($mime === 'image/gif') {
+                if (self::isAnimatedGif($src)) {
+                    return false;
+                }
                 $image = @imagecreatefromgif($src);
             }
 
