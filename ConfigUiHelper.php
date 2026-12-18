@@ -144,8 +144,9 @@ class Enhancement_ConfigUiHelper
 
         echo str_replace('__ENHANCEMENT_PLUGIN_VERSION_JSON__', $pluginVersionJson, <<<'HTML'
 <style type="text/css">
-.typecho-page-main > .enhancement-settings-page{flex:0 0 100%;max-width:100%;margin-left:0;}
-.body.container.enhancement-settings-container{max-width:1400px;}
+.body.container.enhancement-settings-container{max-width:1400px;width:100%;box-sizing:border-box;}
+.body.container.enhancement-settings-container > .typecho-page-main{width:auto;flex:1 1 100%;max-width:calc(100% + 20px);min-width:0;}
+.typecho-page-main > .enhancement-settings-page{flex:0 0 100%;max-width:100%;min-width:0;margin-left:0;}
 .enhancement-settings-app{
     --enh-accent:#2563eb;
     --enh-accent-hover:#1d4ed8;
@@ -217,9 +218,10 @@ class Enhancement_ConfigUiHelper
 .enhancement-settings-toolbar-btn:hover,.enhancement-settings-toolbar-btn:focus-visible{background:var(--enh-surface-subtle);text-decoration:none;border-color:rgba(15,23,42,.24);color:var(--enh-text);outline:none;}
 .enhancement-settings-toolbar-btn:focus-visible{box-shadow:0 0 0 3px var(--enh-accent-ring);}
 .enhancement-settings-toolbar-btn:active{transform:scale(.96);}
-.enhancement-settings-body{display:grid;grid-template-columns:232px minmax(0,1fr);gap:24px;align-items:start;}
-.enhancement-settings-tabs{position:sticky;top:20px;z-index:20;}
+.enhancement-settings-body{display:grid;grid-template-columns:244px minmax(0,1fr);gap:24px;align-items:start;}
+.enhancement-settings-tabs{position:sticky;top:52px;z-index:20;min-width:0;}
 .enhancement-settings-tabs-row{position:relative;}
+.enhancement-settings-nav-header{display:none;}
 .enhancement-settings-nav{
     display:flex;
     flex-direction:column;
@@ -228,7 +230,7 @@ class Enhancement_ConfigUiHelper
     border:1px solid var(--enh-border);
     border-radius:16px;
     box-shadow:var(--enh-shadow-card);
-    max-height:calc(100vh - 40px);
+    max-height:calc(100vh - 68px);
     overflow-y:auto;
     overscroll-behavior:contain;
     scrollbar-width:thin;
@@ -239,9 +241,9 @@ class Enhancement_ConfigUiHelper
 .enhancement-settings-nav::-webkit-scrollbar-thumb{background:rgba(100,116,139,.28);border-radius:999px;}
 .enhancement-settings-nav::-webkit-scrollbar-thumb:hover{background:rgba(100,116,139,.45);}
 .enhancement-settings-nav-group{display:flex;flex-direction:column;gap:2px;}
-.enhancement-settings-nav-group + .enhancement-settings-nav-group{margin-top:8px;padding-top:8px;border-top:1px solid rgba(15,23,42,.06);}
+.enhancement-settings-nav-group + .enhancement-settings-nav-group{margin-top:6px;padding-top:6px;border-top:1px solid rgba(15,23,42,.06);}
 .enhancement-settings-nav-group-title{
-    padding:4px 10px;
+    padding:2px 10px 3px;
     font-size:11px;
     font-weight:700;
     line-height:1.4;
@@ -249,6 +251,7 @@ class Enhancement_ConfigUiHelper
     color:#94a3b8;
     user-select:none;
 }
+.enhancement-settings-nav-items{display:flex;flex-direction:column;gap:2px;}
 .enhancement-settings-nav-item{
     position:relative;
     appearance:none;
@@ -256,9 +259,9 @@ class Enhancement_ConfigUiHelper
     align-items:center;
     gap:9px;
     width:100%;
-    min-height:40px;
+    min-height:34px;
     margin:0;
-    padding:8px 10px 8px 12px;
+    padding:6px 10px 6px 12px;
     border:1px solid transparent;
     border-radius:8px;
     background:transparent;
@@ -477,68 +480,151 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
 .enhancement-settings-app .enhancement-smtp-test-status.is-error{color:#b42318;}
 .enhancement-settings-empty{display:none;padding:40px 16px;text-align:center;font-size:14px;line-height:1.8;color:var(--enh-muted);background:#fff;border:1px dashed #d8e2f0;border-radius:14px;}
 .enhancement-settings-app.is-searching .enhancement-settings-empty.is-visible{display:block;}
+@media (min-width: 992px) and (max-width: 1120px){
+    .enhancement-settings-body{grid-template-columns:224px minmax(0,1fr);gap:18px;}
+}
+@media (min-width: 992px) and (max-height: 800px){
+    .enhancement-settings-tabs{position:static;top:auto;}
+    .enhancement-settings-nav{max-height:none;overflow:visible;}
+}
 @media (max-width: 991px){
     .enhancement-settings-body{grid-template-columns:minmax(0,1fr);gap:14px;}
     .enhancement-settings-tabs{
-        top:0;
-        z-index:60;
+        position:static;
+        top:auto;
+        z-index:20;
         margin:0;
-        padding:6px 0 4px;
-        background:rgba(246,246,243,.92);
-        -webkit-backdrop-filter:blur(8px);
-        backdrop-filter:blur(8px);
+        padding:0;
+        background:transparent;
+        width:100%;
+        min-width:0;
     }
     .enhancement-settings-tabs-row{
         background:var(--enh-surface);
         border:1px solid var(--enh-border);
         border-radius:14px;
         box-shadow:var(--enh-shadow-card);
-        overflow:hidden;
+        overflow:visible;
     }
-    .enhancement-settings-nav{
-        flex-direction:row;
+    .enhancement-settings-nav-header{
+        display:flex;
         align-items:center;
+        justify-content:space-between;
+        gap:10px;
+        padding:10px 12px;
+        border-bottom:1px solid var(--enh-border);
+    }
+    .enhancement-settings-tabs-row.is-collapsed .enhancement-settings-nav-header{
+        border-bottom-color:transparent;
+    }
+    .enhancement-settings-nav-current{
+        display:inline-flex;
+        align-items:center;
+        gap:8px;
+        min-width:0;
+        color:var(--enh-text);
+        font-size:13px;
+        font-weight:600;
+    }
+    .enhancement-settings-nav-current-icon{
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        width:24px;
+        height:24px;
+        border-radius:6px;
+        background:var(--enh-accent-soft);
+        color:var(--enh-accent);
+        flex:0 0 24px;
+    }
+    .enhancement-settings-nav-current-icon svg{display:block;width:14px;height:14px;}
+    .enhancement-settings-nav-current-text{
+        min-width:0;
+        overflow:hidden;
+        text-overflow:ellipsis;
+        white-space:nowrap;
+    }
+    .enhancement-settings-nav-toggle{
+        appearance:none;
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
         gap:4px;
-        padding:6px;
+        min-height:32px;
+        padding:0 11px;
+        margin:0;
+        border:1px solid var(--enh-border-strong);
+        border-radius:8px;
+        background:var(--enh-surface);
+        color:#334155;
+        font-family:inherit;
+        font-size:12px;
+        font-weight:500;
+        line-height:1;
+        white-space:nowrap;
+        cursor:pointer;
+        flex-shrink:0;
+        transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .12s cubic-bezier(.2,0,0,1);
+    }
+    .enhancement-settings-nav-toggle:hover,
+    .enhancement-settings-nav-toggle:focus-visible{
+        background:var(--enh-surface-subtle);
+        border-color:rgba(15,23,42,.24);
+        color:var(--enh-text);
+        outline:none;
+    }
+    .enhancement-settings-nav-toggle:focus-visible{box-shadow:0 0 0 3px var(--enh-accent-ring);}
+    .enhancement-settings-nav-toggle:active{transform:scale(.96);}
+    .enhancement-settings-tabs-row.is-collapsed .enhancement-settings-nav{display:none;}
+    .enhancement-settings-nav{
+        display:flex;
+        flex-direction:column;
+        gap:10px;
+        padding:10px;
         border:0;
-        border-radius:14px;
+        border-radius:0 0 14px 14px;
         background:transparent;
         box-shadow:none;
         max-height:none;
-        overflow-x:auto;
-        overflow-y:hidden;
-        scrollbar-width:none;
-        -webkit-overflow-scrolling:touch;
-        touch-action:pan-x;
-        scroll-padding-inline:10px;
+        overflow:visible;
     }
-    .enhancement-settings-nav::-webkit-scrollbar{display:none;}
-    .enhancement-settings-nav-group{display:contents;}
-    .enhancement-settings-nav-group + .enhancement-settings-nav-group{margin:0;padding:0;border:0;}
-    .enhancement-settings-nav-group-title{display:none;}
-    .enhancement-settings-nav-item{
-        width:auto;
-        flex:0 0 auto;
-        min-height:40px;
-        padding:8px 12px 10px;
+    .enhancement-settings-nav-group{display:flex;flex-direction:column;gap:6px;}
+    .enhancement-settings-nav-group + .enhancement-settings-nav-group{margin-top:0;padding-top:10px;border-top:1px solid rgba(15,23,42,.06);}
+    .enhancement-settings-nav-group-title{display:block;padding:0 2px;}
+    .enhancement-settings-nav-items{
+        display:grid;
+        grid-template-columns:repeat(4,minmax(0,1fr));
         gap:6px;
+    }
+    .enhancement-settings-nav-item{
+        width:100%;
+        min-width:0;
+        min-height:40px;
+        padding:8px 10px;
+        gap:6px;
+        border:1px solid rgba(15,23,42,.08);
+        background:var(--enh-surface-subtle);
         border-radius:8px;
     }
+    .enhancement-settings-nav-item:hover{
+        background:#f1f5f9;
+        border-color:rgba(15,23,42,.14);
+    }
+    .enhancement-settings-nav-item.is-active,
+    .enhancement-settings-nav-item.is-search-focus{
+        background:var(--enh-accent-soft);
+        border-color:rgba(37,99,235,.28);
+    }
     .enhancement-settings-nav-item:active{transform:scale(.96);}
-    .enhancement-settings-nav-item::before{
-        left:50%;
-        top:auto;
-        bottom:3px;
-        width:18px;
-        height:2.5px;
-        transform:translateX(-50%) scaleX(.35);
-    }
-    .enhancement-settings-nav-item.is-active::before,
-    .enhancement-settings-nav-item.is-search-focus::before{
-        transform:translateX(-50%) scaleX(1);
-    }
+    .enhancement-settings-nav-item::before{display:none;}
     .enhancement-settings-nav-label{display:none;}
-    .enhancement-settings-nav-short{display:block;}
+    .enhancement-settings-nav-short{
+        display:block;
+        flex:1 1 auto;
+        min-width:0;
+        overflow:hidden;
+        text-overflow:ellipsis;
+    }
     .enhancement-settings-nav-badge{min-width:18px;height:18px;padding:0 5px;font-size:10px;}
     form.enhancement-settings-form.enhancement-settings-form--enhanced .enhancement-field,
     form.enhancement-settings-form.enhancement-settings-form--enhanced .enhancement-option-no-bullet > li{grid-template-columns:minmax(0,1fr);}
@@ -549,6 +635,7 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
     .enhancement-settings-header{flex-direction:column;align-items:stretch;padding:14px 16px;}
     .enhancement-settings-tools{justify-content:stretch;}
     .enhancement-settings-search{flex:1 1 auto;min-width:0;}
+    .enhancement-settings-nav-items{grid-template-columns:repeat(3,minmax(0,1fr));}
     .enhancement-settings-panel-head{padding:14px 16px;}
     .enhancement-settings-panel-meta{display:none;}
     form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option{padding:16px;}
@@ -558,9 +645,18 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
     form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit input[type="submit"],
     form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit button[type="submit"]{width:100%;min-width:0;box-shadow:none;}
 }
+@media (max-width: 519px){
+    .enhancement-settings-nav-items{grid-template-columns:repeat(2,minmax(0,1fr));}
+    .enhancement-settings-nav-item{padding:8px 8px;}
+}
+@media (max-width: 420px){
+    .enhancement-settings-nav-badge{display:none;}
+    .enhancement-settings-app.is-searching .enhancement-settings-nav-badge:not(.is-empty){display:inline-flex;}
+}
 @media (prefers-reduced-motion: reduce){
     .enhancement-settings-search,
     .enhancement-settings-toolbar-btn,
+    .enhancement-settings-nav-toggle,
     .enhancement-settings-nav-item,
     .enhancement-settings-nav-item::before,
     .enhancement-settings-nav-icon,
@@ -570,6 +666,7 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
         transition:none!important;
     }
     .enhancement-settings-nav-item:active,
+    .enhancement-settings-nav-toggle:active,
     .enhancement-settings-toolbar-btn:active{transform:none!important;}
 }
 </style>
@@ -627,7 +724,11 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
         var $search = $('<label class="enhancement-settings-search"><span class="enhancement-settings-search-icon" aria-hidden="true">⌕</span><input type="search" id="enhancement-settings-search-input" placeholder="搜索设置项"></label>');
         var $toggleBtn = $('<button type="button" class="enhancement-settings-toolbar-btn">展开全部</button>');
         var $body = $('<div class="enhancement-settings-body"></div>');
-        var $tabs = $('<div class="enhancement-settings-tabs"><div class="enhancement-settings-tabs-row"><div class="enhancement-settings-nav" role="tablist" aria-label="插件设置分组"></div></div></div>');
+        var $tabs = $('<div class="enhancement-settings-tabs"><div class="enhancement-settings-tabs-row"><div class="enhancement-settings-nav-header"><div class="enhancement-settings-nav-current"><span class="enhancement-settings-nav-current-icon" aria-hidden="true"></span><span class="enhancement-settings-nav-current-text"></span></div><button type="button" class="enhancement-settings-nav-toggle" aria-expanded="true">收起菜单</button></div><div class="enhancement-settings-nav" role="tablist" aria-label="插件设置分组"></div></div></div>');
+        var $tabsRow = $tabs.find('.enhancement-settings-tabs-row');
+        var $navCurrentIcon = $tabs.find('.enhancement-settings-nav-current-icon');
+        var $navCurrentText = $tabs.find('.enhancement-settings-nav-current-text');
+        var $navToggle = $tabs.find('.enhancement-settings-nav-toggle');
         var $nav = $tabs.find('.enhancement-settings-nav');
         var $contentWrap = $('<div class="enhancement-settings-content-wrap"></div>');
         var $main = $('<div class="enhancement-settings-main"></div>');
@@ -706,7 +807,7 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             { keys: ['AI', '摘要'], key: 'ai', group: 'notify', order: 8, short: 'AI 设置', icon: 'spark', showBadge: true },
             { keys: ['QQ'], key: 'qq', group: 'notify', order: 9, short: 'QQ 通知', icon: 'qq', showBadge: true },
             { keys: ['微信'], key: 'weixin', group: 'notify', order: 10, short: '微信通知', icon: 'wechat', showBadge: true },
-            { keys: ['邮件', 'SMTP'], key: 'smtp', group: 'notify', order: 11, short: 'SMTP 邮件', icon: 'mail', showBadge: true },
+            { keys: ['邮件', 'SMTP'], key: 'smtp', group: 'notify', order: 11, label: '邮件提醒（SMTP）', short: 'SMTP 邮件', icon: 'mail', showBadge: true },
             { keys: ['附件', '上传', 'S3'], key: 's3', group: 'system', order: 12, short: 'S3 上传', icon: 'cloud', showBadge: true },
             { keys: ['维护'], key: 'maintenance', group: 'system', order: 13, short: '维护设置', icon: 'wrench', showBadge: true },
             { keys: ['备份'], key: 'backup', group: 'system', order: 15, short: '设置备份', icon: 'backup', showBadge: false },
@@ -742,6 +843,7 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
                 group: matched ? matched.group : 'other',
                 order: matched ? matched.order : (100 + fallbackOrder),
                 heading: heading,
+                label: (matched && matched.label) ? matched.label : heading,
                 title: matched ? matched.short : compact.slice(0, 4),
                 icon: matched ? matched.icon : 'folder',
                 showBadge: matched ? matched.showBadge : true
@@ -759,6 +861,7 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
                 key: meta.key,
                 group: meta.group,
                 order: meta.order,
+                label: meta.label,
                 title: meta.title,
                 heading: meta.heading,
                 icon: meta.icon,
@@ -831,11 +934,14 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
         var navGroups = [];
         $.each(groupDefs, function (_, def) {
             var $groupEl = $('<div class="enhancement-settings-nav-group"></div>').attr('data-group', def.id);
+            var $itemsWrap = $('<div class="enhancement-settings-nav-items"></div>');
             $groupEl.append($('<div class="enhancement-settings-nav-group-title"></div>').text(def.label));
+            $groupEl.append($itemsWrap);
             groupMap[def.id] = {
                 id: def.id,
                 label: def.label,
                 el: $groupEl,
+                itemsWrap: $itemsWrap,
                 items: []
             };
         });
@@ -850,16 +956,17 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             var $navItem = $('<button type="button" class="enhancement-settings-nav-item" role="tab" aria-selected="false" tabindex="-1"></button>')
                 .attr('data-section', sectionId)
                 .attr('data-section-key', section.key)
-                .attr('aria-controls', sectionId);
+                .attr('aria-controls', sectionId)
+                .attr('title', section.heading);
             $navItem.append($('<span class="enhancement-settings-nav-icon" aria-hidden="true"></span>').html(iconSvg));
-            $navItem.append($('<span class="enhancement-settings-nav-label"></span>').text(section.heading));
+            $navItem.append($('<span class="enhancement-settings-nav-label"></span>').text(section.label));
             $navItem.append($('<span class="enhancement-settings-nav-short"></span>').text(section.title));
             if (section.key === 'update') {
                 $navItem.append($('<span class="enhancement-settings-nav-dot" title="发现新版本" aria-hidden="true"></span>'));
             }
             var $badge = $('<span class="enhancement-settings-nav-badge is-empty"></span>');
             $navItem.append($badge);
-            groupObj.el.append($navItem);
+            groupObj.itemsWrap.append($navItem);
 
             var $panel = $('<section class="enhancement-settings-panel" role="tabpanel"></section>')
                 .attr('data-section', sectionId)
@@ -896,6 +1003,8 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             var panelItem = {
                 id: sectionId,
                 key: section.key,
+                heading: section.heading,
+                iconSvg: iconSvg,
                 group: groupObj,
                 showBadge: section.showBadge,
                 totalCount: totalCount,
@@ -1085,27 +1194,26 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             });
         });
 
-        function centerActiveNavOnMobile($item) {
-            if (!window.matchMedia || !window.matchMedia('(max-width: 991px)').matches) {
-                return;
-            }
-            var el = $item && $item.get(0);
-            if (el && el.scrollIntoView) {
-                try {
-                    el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                } catch (e) {
-                    el.scrollIntoView(false);
-                }
-            }
+        function setMobileMenuCollapsed(collapsed) {
+            $tabsRow.toggleClass('is-collapsed', !!collapsed);
+            $navToggle.attr('aria-expanded', collapsed ? 'false' : 'true').text(collapsed ? '展开菜单' : '收起菜单');
         }
 
-        function updateLayout(shouldScrollMobile) {
+        $navToggle.on('click', function () {
+            setMobileMenuCollapsed(!$tabsRow.hasClass('is-collapsed'));
+        });
+
+        function updateLayout() {
             var keyword = $.trim(($searchInput.val() || '').toLowerCase());
             var isSearching = keyword !== '';
             var visibleCount = 0;
             var firstVisibleTab = null;
+            var activeItem = null;
 
             $app.toggleClass('is-searching', isSearching);
+            if (isSearching && $tabsRow.hasClass('is-collapsed')) {
+                setMobileMenuCollapsed(false);
+            }
 
             $.each(panels, function (_, item) {
                 var matchCount = 0;
@@ -1144,6 +1252,9 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
                 }
 
                 var isActive = !isSearching && item.id === currentSectionId;
+                if (isActive) {
+                    activeItem = item;
+                }
                 var shouldShow = isSearching ? (matchCount > 0) : (showAll || isActive);
                 item.panel.toggle(shouldShow);
                 item.panel.prop('hidden', !shouldShow);
@@ -1157,14 +1268,18 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
                     item.nav.attr('tabindex', navVisible && firstVisibleTab === item ? '0' : '-1');
                 }
 
-                if (isActive && shouldScrollMobile) {
-                    centerActiveNavOnMobile(item.nav);
-                }
-
                 if (shouldShow) {
                     visibleCount++;
                 }
             });
+
+            if (isSearching) {
+                $navCurrentIcon.html(buildIconSvg('sliders'));
+                $navCurrentText.text(visibleCount > 0 ? ('搜索匹配 · ' + visibleCount + ' 个分组') : '搜索无匹配项');
+            } else if (activeItem) {
+                $navCurrentIcon.html(activeItem.iconSvg);
+                $navCurrentText.text('当前：' + activeItem.heading);
+            }
 
             $.each(navGroups, function (_, group) {
                 var groupVisible = false;
@@ -1200,7 +1315,6 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
                 if ($target.length && $target.is(':visible') && $target.get(0).scrollIntoView) {
                     $target.get(0).scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
-                centerActiveNavOnMobile($btn);
                 if (focusButton) {
                     $btn.trigger('focus');
                 }
@@ -1209,7 +1323,7 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
 
             currentSectionId = sectionId;
             persistSectionKey(sectionKey);
-            updateLayout(true);
+            updateLayout();
             if (focusButton) {
                 $btn.trigger('focus');
             }
@@ -1248,21 +1362,21 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
         $toggleBtn.on('click', function () {
             if ($app.hasClass('is-searching')) {
                 $searchInput.val('');
-                updateLayout(true);
+                updateLayout();
                 return;
             }
 
             showAll = !showAll;
-            updateLayout(false);
+            updateLayout();
         });
 
         $searchInput.on('input', function () {
-            updateLayout(false);
+            updateLayout();
         }).on('keydown', function (event) {
             if (event.key === 'Escape' && $.trim($searchInput.val() || '') !== '') {
                 event.preventDefault();
                 $searchInput.val('');
-                updateLayout(true);
+                updateLayout();
             }
         });
 
@@ -1270,11 +1384,11 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             var nextKey = readSavedSectionKey();
             if (panelsByKey[nextKey] && panelsByKey[nextKey].id !== currentSectionId) {
                 currentSectionId = panelsByKey[nextKey].id;
-                updateLayout(true);
+                updateLayout();
             }
         });
 
-            updateLayout(true);
+            updateLayout();
         });
 
         return true;
