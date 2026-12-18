@@ -146,44 +146,290 @@ class Enhancement_ConfigUiHelper
 <style type="text/css">
 .typecho-page-main > .enhancement-settings-page{flex:0 0 100%;max-width:100%;margin-left:0;}
 .body.container.enhancement-settings-container{max-width:1400px;}
-.enhancement-settings-app{--enh-accent:#2563eb;--enh-border:#e2e8f0;--enh-muted:#64748b;--enh-text:#0f172a;margin-top:14px;box-sizing:border-box;}
-.enhancement-settings-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 20px;padding:18px 20px;background:#fff;border:1px solid var(--enh-border);border-radius:10px;}
+.enhancement-settings-app{
+    --enh-accent:#2563eb;
+    --enh-accent-hover:#1d4ed8;
+    --enh-accent-soft:#eff6ff;
+    --enh-accent-ring:rgba(37,99,235,.18);
+    --enh-surface:#ffffff;
+    --enh-surface-subtle:#f8fafc;
+    --enh-border:rgba(15,23,42,.09);
+    --enh-border-strong:rgba(15,23,42,.15);
+    --enh-muted:#64748b;
+    --enh-text:#0f172a;
+    --enh-shadow-card:0 1px 2px rgba(15,23,42,.04),0 4px 12px rgba(15,23,42,.03);
+    margin-top:14px;
+    box-sizing:border-box;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+    font-variant-numeric:tabular-nums;
+}
+.enhancement-settings-header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    margin:0 0 20px;
+    padding:18px 22px;
+    background:var(--enh-surface);
+    border:1px solid var(--enh-border);
+    border-radius:14px;
+    box-shadow:var(--enh-shadow-card);
+}
 .enhancement-settings-brand{min-width:0;}
-.enhancement-settings-brand h2{margin:0;font-size:18px;line-height:1.35;color:var(--enh-text);font-weight:700;}
+.enhancement-settings-brand h2{margin:0;font-size:18px;line-height:1.35;color:var(--enh-text);font-weight:700;text-wrap:balance;}
 .enhancement-settings-brand p{margin:4px 0 0;font-size:13px;line-height:1.6;color:var(--enh-muted);}
-.enhancement-settings-version{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:#eff6ff;color:var(--enh-accent);font-size:12px;font-weight:600;vertical-align:middle;}
+.enhancement-settings-version{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:999px;background:var(--enh-accent-soft);color:var(--enh-accent);font-size:12px;font-weight:600;vertical-align:middle;}
 .enhancement-settings-tools{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
-.enhancement-settings-search{display:inline-flex;align-items:center;gap:8px;height:36px;min-width:280px;padding:0 12px;border:1px solid #cfd8e3;border-radius:8px;background:#fff;box-sizing:border-box;}
-.enhancement-settings-search:focus-within{border-color:#93c5fd;box-shadow:0 0 0 3px rgba(59,130,246,.12);}
+.enhancement-settings-search{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    height:36px;
+    min-width:260px;
+    padding:0 12px;
+    border:1px solid var(--enh-border-strong);
+    border-radius:8px;
+    background:var(--enh-surface);
+    box-sizing:border-box;
+    transition:border-color .15s ease,box-shadow .15s ease;
+}
+.enhancement-settings-search:focus-within{border-color:#93c5fd;box-shadow:0 0 0 3px var(--enh-accent-ring);}
 .enhancement-settings-search-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;color:#94a3b8;font-size:14px;line-height:1;}
 .enhancement-settings-search input{width:100%;border:0;background:transparent;outline:0;box-shadow:none;padding:0;color:var(--enh-text);font-size:13px;}
-.enhancement-settings-toolbar-btn{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 14px;border-radius:8px;border:1px solid #cfd8e3;background:#fff;color:#334155;cursor:pointer;box-sizing:border-box;font-size:13px;line-height:1;transition:background .15s ease,border-color .15s ease;}
-.enhancement-settings-toolbar-btn:hover,.enhancement-settings-toolbar-btn:focus{background:#f8fafc;text-decoration:none;border-color:#b8c4d3;}
-.enhancement-settings-body{display:grid;grid-template-columns:184px minmax(0,1fr);gap:24px;align-items:start;}
-.enhancement-settings-tabs{position:sticky;top:56px;z-index:20;}
-.enhancement-settings-nav{display:flex;flex-direction:column;gap:2px;padding:8px;background:#fff;border:1px solid var(--enh-border);border-radius:10px;}
-.enhancement-settings-nav-item{appearance:none;display:flex;align-items:center;width:100%;padding:9px 12px;border:0;border-radius:6px;background:transparent;color:#475569;font-size:13px;line-height:1.2;text-align:left;white-space:nowrap;cursor:pointer;box-sizing:border-box;transition:background .15s ease,color .15s ease;}
-.enhancement-settings-nav-item:hover,.enhancement-settings-nav-item:focus{background:#f1f5f9;color:var(--enh-text);outline:none;text-decoration:none;}
-.enhancement-settings-nav-item:focus-visible{box-shadow:0 0 0 3px rgba(59,130,246,.18);}
-.enhancement-settings-nav-item.is-active{background:#eff6ff;color:var(--enh-accent);font-weight:600;}
-.enhancement-settings-nav-label{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;}
-.enhancement-settings-nav-short{display:none;}
+.enhancement-settings-toolbar-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    height:36px;
+    padding:0 14px;
+    border-radius:8px;
+    border:1px solid var(--enh-border-strong);
+    background:var(--enh-surface);
+    color:#334155;
+    cursor:pointer;
+    box-sizing:border-box;
+    font-size:13px;
+    font-weight:500;
+    line-height:1;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .12s cubic-bezier(.2,0,0,1);
+}
+.enhancement-settings-toolbar-btn:hover,.enhancement-settings-toolbar-btn:focus-visible{background:var(--enh-surface-subtle);text-decoration:none;border-color:rgba(15,23,42,.24);color:var(--enh-text);outline:none;}
+.enhancement-settings-toolbar-btn:focus-visible{box-shadow:0 0 0 3px var(--enh-accent-ring);}
+.enhancement-settings-toolbar-btn:active{transform:scale(.96);}
+.enhancement-settings-body{display:grid;grid-template-columns:232px minmax(0,1fr);gap:24px;align-items:start;}
+.enhancement-settings-tabs{position:sticky;top:20px;z-index:20;}
+.enhancement-settings-tabs-row{position:relative;}
+.enhancement-settings-nav{
+    display:flex;
+    flex-direction:column;
+    padding:8px;
+    background:var(--enh-surface);
+    border:1px solid var(--enh-border);
+    border-radius:16px;
+    box-shadow:var(--enh-shadow-card);
+    max-height:calc(100vh - 40px);
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(100,116,139,.28) transparent;
+}
+.enhancement-settings-nav::-webkit-scrollbar{width:5px;height:5px;}
+.enhancement-settings-nav::-webkit-scrollbar-track{background:transparent;}
+.enhancement-settings-nav::-webkit-scrollbar-thumb{background:rgba(100,116,139,.28);border-radius:999px;}
+.enhancement-settings-nav::-webkit-scrollbar-thumb:hover{background:rgba(100,116,139,.45);}
+.enhancement-settings-nav-group{display:flex;flex-direction:column;gap:2px;}
+.enhancement-settings-nav-group + .enhancement-settings-nav-group{margin-top:8px;padding-top:8px;border-top:1px solid rgba(15,23,42,.06);}
+.enhancement-settings-nav-group-title{
+    padding:4px 10px;
+    font-size:11px;
+    font-weight:700;
+    line-height:1.4;
+    letter-spacing:.04em;
+    color:#94a3b8;
+    user-select:none;
+}
+.enhancement-settings-nav-item{
+    position:relative;
+    appearance:none;
+    display:flex;
+    align-items:center;
+    gap:9px;
+    width:100%;
+    min-height:40px;
+    margin:0;
+    padding:8px 10px 8px 12px;
+    border:1px solid transparent;
+    border-radius:8px;
+    background:transparent;
+    color:#475569;
+    font-family:inherit;
+    font-size:13px;
+    font-weight:500;
+    line-height:1.25;
+    text-align:left;
+    white-space:nowrap;
+    cursor:pointer;
+    box-sizing:border-box;
+    box-shadow:none;
+    transition:background-color .16s ease,color .16s ease,border-color .16s ease,transform .12s cubic-bezier(.2,0,0,1);
+}
+.enhancement-settings-nav-item::before{
+    content:"";
+    position:absolute;
+    left:3px;
+    top:50%;
+    width:3px;
+    height:16px;
+    border-radius:999px;
+    background:var(--enh-accent);
+    opacity:0;
+    transform:translateY(-50%) scaleY(.35);
+    transition:opacity .16s ease,transform .16s cubic-bezier(.2,0,0,1);
+}
+.enhancement-settings-nav-item:hover{background:var(--enh-surface-subtle);color:var(--enh-text);text-decoration:none;}
+.enhancement-settings-nav-item:focus{outline:none;text-decoration:none;}
+.enhancement-settings-nav-item:focus-visible{box-shadow:0 0 0 3px var(--enh-accent-ring);}
+.enhancement-settings-nav-item:active{transform:scale(.98);}
+.enhancement-settings-nav-item.is-active,
+.enhancement-settings-nav-item.is-search-focus{
+    background:var(--enh-accent-soft);
+    border-color:rgba(37,99,235,.14);
+    color:var(--enh-accent);
+    font-weight:600;
+}
+.enhancement-settings-nav-item.is-active::before,
+.enhancement-settings-nav-item.is-search-focus::before{
+    opacity:1;
+    transform:translateY(-50%) scaleY(1);
+}
+.enhancement-settings-nav-icon{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:16px;
+    height:16px;
+    flex:0 0 16px;
+    color:#94a3b8;
+    transition:color .16s ease;
+}
+.enhancement-settings-nav-icon svg{display:block;width:16px;height:16px;}
+.enhancement-settings-nav-item:hover .enhancement-settings-nav-icon{color:#64748b;}
+.enhancement-settings-nav-item.is-active .enhancement-settings-nav-icon,
+.enhancement-settings-nav-item.is-search-focus .enhancement-settings-nav-icon{color:var(--enh-accent);}
+.enhancement-settings-nav-label{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.enhancement-settings-nav-short{display:none;flex:1 1 auto;min-width:0;}
+.enhancement-settings-nav-badge{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:20px;
+    height:20px;
+    padding:0 6px;
+    border-radius:999px;
+    background:rgba(15,23,42,.05);
+    color:#64748b;
+    font-size:11px;
+    font-weight:600;
+    line-height:1;
+    flex-shrink:0;
+    transition:background-color .16s ease,color .16s ease;
+}
+.enhancement-settings-nav-badge.is-empty{display:none;}
+.enhancement-settings-nav-item.is-active .enhancement-settings-nav-badge,
+.enhancement-settings-app.is-searching .enhancement-settings-nav-badge:not(.is-empty){
+    background:rgba(37,99,235,.12);
+    color:var(--enh-accent);
+}
+.enhancement-settings-nav-dot{
+    display:none;
+    width:7px;
+    height:7px;
+    border-radius:999px;
+    background:#16a34a;
+    box-shadow:0 0 0 2px #fff;
+    flex-shrink:0;
+}
+.enhancement-settings-nav-item.has-update .enhancement-settings-nav-dot{display:inline-block;}
 .enhancement-settings-content-wrap{min-width:0;padding:0 0 88px;}
 form.enhancement-settings-form{margin:0;}
 form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit{display:flex!important;align-items:center;justify-content:flex-end;position:fixed!important;right:24px!important;bottom:24px!important;z-index:1000!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;width:auto!important;list-style:none!important;}
 form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit li{display:block!important;margin:0!important;padding:0!important;list-style:none!important;width:auto!important;}
 form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit input[type="submit"],
-form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit button[type="submit"]{appearance:none;display:inline-flex;align-items:center;justify-content:center;height:42px;min-width:112px;padding:0 20px;border:1px solid var(--enh-accent);border-radius:8px;background:var(--enh-accent);color:#fff;box-sizing:border-box;font-size:14px;font-weight:600;line-height:1;cursor:pointer;box-shadow:0 6px 16px rgba(37,99,235,.28);}
+form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit button[type="submit"]{
+    appearance:none;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    height:42px;
+    min-width:112px;
+    padding:0 20px;
+    border:1px solid var(--enh-accent);
+    border-radius:10px;
+    background:var(--enh-accent);
+    color:#fff;
+    box-sizing:border-box;
+    font-size:14px;
+    font-weight:600;
+    line-height:1;
+    cursor:pointer;
+    box-shadow:0 6px 16px rgba(37,99,235,.28);
+    transition:background-color .15s ease,border-color .15s ease,transform .12s cubic-bezier(.2,0,0,1);
+}
 form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit input[type="submit"]:hover,
-form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit input[type="submit"]:focus,
+form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit input[type="submit"]:focus-visible,
 form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit button[type="submit"]:hover,
-form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit button[type="submit"]:focus{background:#1d4ed8;border-color:#1d4ed8;outline:none;}
+form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit button[type="submit"]:focus-visible{background:var(--enh-accent-hover);border-color:var(--enh-accent-hover);outline:none;}
+form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit input[type="submit"]:active,
+form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit button[type="submit"]:active{transform:scale(.96);}
 .enhancement-settings-main{display:block;}
-.enhancement-settings-panel{display:none;background:#fff;border:1px solid var(--enh-border);border-radius:10px;overflow:hidden;}
+.enhancement-settings-panel{
+    display:none;
+    background:var(--enh-surface);
+    border:1px solid var(--enh-border);
+    border-radius:14px;
+    box-shadow:var(--enh-shadow-card);
+    overflow:hidden;
+}
 .enhancement-settings-panel.is-active{display:block;}
 .enhancement-settings-panel + .enhancement-settings-panel{margin-top:20px;}
-.enhancement-settings-panel-head{padding:16px 24px;border-bottom:1px solid var(--enh-border);background:#fafbfc;}
-.enhancement-settings-panel-head h3{margin:0;font-size:16px;line-height:1.4;font-weight:700;color:var(--enh-text);}
+.enhancement-settings-panel-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:16px 24px;
+    border-bottom:1px solid var(--enh-border);
+    background:linear-gradient(180deg,#fcfcfd 0%,#f8fafc 100%);
+}
+.enhancement-settings-panel-title{display:flex;align-items:center;gap:10px;min-width:0;}
+.enhancement-settings-panel-icon{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:30px;
+    height:30px;
+    border-radius:8px;
+    background:var(--enh-accent-soft);
+    color:var(--enh-accent);
+    flex:0 0 30px;
+}
+.enhancement-settings-panel-icon svg{display:block;width:16px;height:16px;}
+.enhancement-settings-panel-head h3{margin:0;font-size:16px;line-height:1.4;font-weight:700;color:var(--enh-text);text-wrap:balance;}
+.enhancement-settings-panel-meta{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:3px 10px;
+    border-radius:999px;
+    background:#ffffff;
+    border:1px solid var(--enh-border);
+    color:var(--enh-muted);
+    font-size:12px;
+    font-weight:500;
+    white-space:nowrap;
+    flex-shrink:0;
+}
 form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option{margin:0;padding:18px 24px;border-top:1px solid #f1f5f9;background:transparent;width:auto;}
 form.enhancement-settings-form.enhancement-settings-form--enhanced .enhancement-settings-panel-head + .typecho-option{border-top:0;}
 form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option li{list-style:none;}
@@ -219,7 +465,7 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced input[type="p
 form.enhancement-settings-form.enhancement-settings-form--enhanced input[type="number"]:focus,
 form.enhancement-settings-form.enhancement-settings-form--enhanced input[type="url"]:focus,
 form.enhancement-settings-form.enhancement-settings-form--enhanced textarea:focus,
-form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{border-color:#93c5fd;box-shadow:0 0 0 3px rgba(59,130,246,.12);outline:none;}
+form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{border-color:#93c5fd;box-shadow:0 0 0 3px var(--enh-accent-ring);outline:none;}
 .enhancement-settings-app table{width:100%;max-width:100%;box-sizing:border-box;}
 .enhancement-settings-app th,.enhancement-settings-app td,.enhancement-settings-app p,.enhancement-settings-app code{overflow-wrap:anywhere;word-break:break-word;}
 .enhancement-settings-app code{white-space:normal;}
@@ -229,15 +475,71 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
 .enhancement-settings-app .enhancement-action-note{color:var(--enh-muted);}
 .enhancement-settings-app .enhancement-smtp-test-status.is-success{color:#15803d;}
 .enhancement-settings-app .enhancement-smtp-test-status.is-error{color:#b42318;}
-.enhancement-settings-empty{display:none;padding:40px 16px;text-align:center;font-size:14px;line-height:1.8;color:var(--enh-muted);background:#fff;border:1px dashed #d8e2f0;border-radius:10px;}
+.enhancement-settings-empty{display:none;padding:40px 16px;text-align:center;font-size:14px;line-height:1.8;color:var(--enh-muted);background:#fff;border:1px dashed #d8e2f0;border-radius:14px;}
 .enhancement-settings-app.is-searching .enhancement-settings-empty.is-visible{display:block;}
 @media (max-width: 991px){
     .enhancement-settings-body{grid-template-columns:minmax(0,1fr);gap:14px;}
-    .enhancement-settings-tabs{top:0;z-index:60;margin:0 -10px;padding:8px 10px 0;background:#F6F6F3;}
-    .enhancement-settings-nav{flex-direction:row;gap:4px;padding:6px;overflow-x:auto;scrollbar-width:thin;-webkit-overflow-scrolling:touch;touch-action:pan-x;}
-    .enhancement-settings-nav-item{width:auto;flex:0 0 auto;padding:8px 12px;}
+    .enhancement-settings-tabs{
+        top:0;
+        z-index:60;
+        margin:0;
+        padding:6px 0 4px;
+        background:rgba(246,246,243,.92);
+        -webkit-backdrop-filter:blur(8px);
+        backdrop-filter:blur(8px);
+    }
+    .enhancement-settings-tabs-row{
+        background:var(--enh-surface);
+        border:1px solid var(--enh-border);
+        border-radius:14px;
+        box-shadow:var(--enh-shadow-card);
+        overflow:hidden;
+    }
+    .enhancement-settings-nav{
+        flex-direction:row;
+        align-items:center;
+        gap:4px;
+        padding:6px;
+        border:0;
+        border-radius:14px;
+        background:transparent;
+        box-shadow:none;
+        max-height:none;
+        overflow-x:auto;
+        overflow-y:hidden;
+        scrollbar-width:none;
+        -webkit-overflow-scrolling:touch;
+        touch-action:pan-x;
+        scroll-padding-inline:10px;
+    }
+    .enhancement-settings-nav::-webkit-scrollbar{display:none;}
+    .enhancement-settings-nav-group{display:contents;}
+    .enhancement-settings-nav-group + .enhancement-settings-nav-group{margin:0;padding:0;border:0;}
+    .enhancement-settings-nav-group-title{display:none;}
+    .enhancement-settings-nav-item{
+        width:auto;
+        flex:0 0 auto;
+        min-height:40px;
+        padding:8px 12px 10px;
+        gap:6px;
+        border-radius:8px;
+    }
+    .enhancement-settings-nav-item:active{transform:scale(.96);}
+    .enhancement-settings-nav-item::before{
+        left:50%;
+        top:auto;
+        bottom:3px;
+        width:18px;
+        height:2.5px;
+        transform:translateX(-50%) scaleX(.35);
+    }
+    .enhancement-settings-nav-item.is-active::before,
+    .enhancement-settings-nav-item.is-search-focus::before{
+        transform:translateX(-50%) scaleX(1);
+    }
     .enhancement-settings-nav-label{display:none;}
     .enhancement-settings-nav-short{display:block;}
+    .enhancement-settings-nav-badge{min-width:18px;height:18px;padding:0 5px;font-size:10px;}
     form.enhancement-settings-form.enhancement-settings-form--enhanced .enhancement-field,
     form.enhancement-settings-form.enhancement-settings-form--enhanced .enhancement-option-no-bullet > li{grid-template-columns:minmax(0,1fr);}
     form.enhancement-settings-form.enhancement-settings-form--enhanced .enhancement-option-no-bullet > li > *{grid-column:1;}
@@ -248,12 +550,27 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
     .enhancement-settings-tools{justify-content:stretch;}
     .enhancement-settings-search{flex:1 1 auto;min-width:0;}
     .enhancement-settings-panel-head{padding:14px 16px;}
+    .enhancement-settings-panel-meta{display:none;}
     form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option{padding:16px;}
     .enhancement-settings-content-wrap{padding-bottom:24px;}
     form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit{position:static!important;justify-content:stretch;margin:16px 0 0!important;}
     form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit li{width:100%!important;}
     form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit input[type="submit"],
     form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit button[type="submit"]{width:100%;min-width:0;box-shadow:none;}
+}
+@media (prefers-reduced-motion: reduce){
+    .enhancement-settings-search,
+    .enhancement-settings-toolbar-btn,
+    .enhancement-settings-nav-item,
+    .enhancement-settings-nav-item::before,
+    .enhancement-settings-nav-icon,
+    .enhancement-settings-nav-badge,
+    form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit input[type="submit"],
+    form.enhancement-settings-form.enhancement-settings-form--enhanced .typecho-option-submit button[type="submit"]{
+        transition:none!important;
+    }
+    .enhancement-settings-nav-item:active,
+    .enhancement-settings-toolbar-btn:active{transform:none!important;}
 }
 </style>
 <script>
@@ -305,7 +622,7 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
 
         var $app = $('<div class="enhancement-settings-app"></div>');
         var $header = $('<div class="enhancement-settings-header"></div>');
-        var $brand = $('<div class="enhancement-settings-brand"><h2>Enhancement <span class="enhancement-settings-version"></span></h2><p>按功能分组管理插件设置，支持搜索、标签切换和快捷保存。</p></div>');
+        var $brand = $('<div class="enhancement-settings-brand"><h2>Enhancement <span class="enhancement-settings-version"></span></h2><p>按功能分组管理插件设置，支持关键词筛选、键盘切换与当前分组记忆。</p></div>');
         var $tools = $('<div class="enhancement-settings-tools"></div>');
         var $search = $('<label class="enhancement-settings-search"><span class="enhancement-settings-search-icon" aria-hidden="true">⌕</span><input type="search" id="enhancement-settings-search-input" placeholder="搜索设置项"></label>');
         var $toggleBtn = $('<button type="button" class="enhancement-settings-toolbar-btn">展开全部</button>');
@@ -344,36 +661,108 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             $configForm.append($submit);
         }
 
-        var sections = [];
+        var iconPaths = {
+            sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+            link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+            rss: '<path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/>',
+            moment: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>',
+            shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+            filter: '<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>',
+            api: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+            spark: '<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M5 18l.9 2.1L8 21l-2.1.9L5 24l-.9-2.1L2 21l2.1-.9L5 18z" transform="translate(0 -3)"/>',
+            qq: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+            wechat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
+            mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>',
+            cloud: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+            wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+            backup: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>',
+            update: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+            help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+            folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'
+        };
 
-        function compactSectionTitle(title) {
-            var value = $.trim(title || '').replace(/\s+/g, '');
-            if (!value) {
-                return '其他';
-            }
-            var rules = [
-                ['备份', ['备份']], ['帮助', ['概览', '帮助']], ['更新', ['更新', '升级']], ['友链', ['友链']],
-                ['朋友文章', ['朋友文章']], ['瞬间', ['瞬间']], ['API', ['REST']], ['防御', ['评论防御']],
-                ['开关', ['功能', '开关']], ['安全', ['安全', 'Turnstile']], ['AI', ['AI', '摘要']], ['QQ', ['QQ']],
-                ['邮件', ['邮件', 'SMTP']], ['上传', ['附件', '上传', 'S3']], ['维护', ['维护']]
-            ];
-            for (var i = 0; i < rules.length; i++) {
-                for (var j = 0; j < rules[i][1].length; j++) {
-                    if (value.indexOf(rules[i][1][j]) >= 0) {
-                        return rules[i][0];
-                    }
-                }
-            }
-            return value.slice(0, 2);
+        function buildIconSvg(name) {
+            var body = iconPaths[name] || iconPaths.folder;
+            return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
         }
 
+        var groupDefs = [
+            { id: 'core', label: '内容与功能' },
+            { id: 'security', label: '安全与接口' },
+            { id: 'notify', label: 'AI 与消息通知' },
+            { id: 'system', label: '存储与维护' },
+            { id: 'other', label: '其他设置' }
+        ];
+
+        var sectionMetaRules = [
+            { keys: ['版本更新', '更新', '升级'], key: 'update', group: 'system', order: 14, short: '版本更新', icon: 'update', showBadge: false },
+            { keys: ['功能开关', '开关'], key: 'features', group: 'core', order: 1, short: '功能开关', icon: 'sliders', showBadge: true },
+            { keys: ['友链'], key: 'links', group: 'core', order: 2, short: '友链输出', icon: 'link', showBadge: true },
+            { keys: ['朋友文章'], key: 'friend-posts', group: 'core', order: 3, short: '朋友文章', icon: 'rss', showBadge: true },
+            { keys: ['瞬间'], key: 'moments', group: 'core', order: 4, short: '瞬间设置', icon: 'moment', showBadge: true },
+            { keys: ['安全', 'Turnstile'], key: 'security', group: 'security', order: 5, short: '安全设置', icon: 'shield', showBadge: true },
+            { keys: ['评论防御'], key: 'comment-guard', group: 'security', order: 6, short: '评论防御', icon: 'filter', showBadge: true },
+            { keys: ['REST'], key: 'rest-api', group: 'security', order: 7, short: 'REST API', icon: 'api', showBadge: true },
+            { keys: ['AI', '摘要'], key: 'ai', group: 'notify', order: 8, short: 'AI 设置', icon: 'spark', showBadge: true },
+            { keys: ['QQ'], key: 'qq', group: 'notify', order: 9, short: 'QQ 通知', icon: 'qq', showBadge: true },
+            { keys: ['微信'], key: 'weixin', group: 'notify', order: 10, short: '微信通知', icon: 'wechat', showBadge: true },
+            { keys: ['邮件', 'SMTP'], key: 'smtp', group: 'notify', order: 11, short: 'SMTP 邮件', icon: 'mail', showBadge: true },
+            { keys: ['附件', '上传', 'S3'], key: 's3', group: 'system', order: 12, short: 'S3 上传', icon: 'cloud', showBadge: true },
+            { keys: ['维护'], key: 'maintenance', group: 'system', order: 13, short: '维护设置', icon: 'wrench', showBadge: true },
+            { keys: ['备份'], key: 'backup', group: 'system', order: 15, short: '设置备份', icon: 'backup', showBadge: false },
+            { keys: ['帮助', '概览'], key: 'help', group: 'system', order: 16, short: '使用帮助', icon: 'help', showBadge: false }
+        ];
+
+        var usedSectionKeys = {};
+        function resolveSectionMeta(title, fallbackOrder) {
+            var heading = $.trim(title || '') || '其他';
+            var compact = heading.replace(/\s+/g, '');
+            var matched = null;
+            for (var i = 0; i < sectionMetaRules.length; i++) {
+                var rule = sectionMetaRules[i];
+                for (var j = 0; j < rule.keys.length; j++) {
+                    if (compact.indexOf(rule.keys[j]) >= 0) {
+                        matched = rule;
+                        break;
+                    }
+                }
+                if (matched) {
+                    break;
+                }
+            }
+
+            var key = matched ? matched.key : ('section-' + fallbackOrder);
+            if (usedSectionKeys[key]) {
+                key = key + '-' + fallbackOrder;
+            }
+            usedSectionKeys[key] = true;
+
+            return {
+                key: key,
+                group: matched ? matched.group : 'other',
+                order: matched ? matched.order : (100 + fallbackOrder),
+                heading: heading,
+                title: matched ? matched.short : compact.slice(0, 4),
+                icon: matched ? matched.icon : 'folder',
+                showBadge: matched ? matched.showBadge : true
+            };
+        }
+
+        var sections = [];
         function pushSection(title, nodes) {
             if (!nodes || !nodes.length) {
                 return;
             }
+            var meta = resolveSectionMeta(title, sections.length);
             sections.push({
-                title: compactSectionTitle(title),
-                heading: $.trim(title || '') || '其他',
+                meta: meta,
+                key: meta.key,
+                group: meta.group,
+                order: meta.order,
+                title: meta.title,
+                heading: meta.heading,
+                icon: meta.icon,
+                showBadge: meta.showBadge,
                 nodes: nodes
             });
         }
@@ -412,6 +801,10 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             return;
         }
 
+        sections.sort(function (a, b) {
+            return a.order - b.order;
+        });
+
         function splitField(node) {
             var $option = $(node);
             if (!$option.is('ul.typecho-option') || $option.hasClass('enhancement-option-no-bullet')) {
@@ -434,20 +827,52 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             $li.addClass('enhancement-field').append($meta).append($control);
         }
 
+        var groupMap = {};
+        var navGroups = [];
+        $.each(groupDefs, function (_, def) {
+            var $groupEl = $('<div class="enhancement-settings-nav-group"></div>').attr('data-group', def.id);
+            $groupEl.append($('<div class="enhancement-settings-nav-group-title"></div>').text(def.label));
+            groupMap[def.id] = {
+                id: def.id,
+                label: def.label,
+                el: $groupEl,
+                items: []
+            };
+        });
+
         var panels = [];
-        $.each(sections, function (index, section) {
-            var sectionId = 'enhancement-settings-section-' + index;
-            var $navItem = $('<button type="button" class="enhancement-settings-nav-item" role="tab" aria-selected="false"></button>')
+        var panelsByKey = {};
+        $.each(sections, function (_, section) {
+            var sectionId = 'enhancement-settings-section-' + section.key;
+            var groupObj = groupMap[section.group] || groupMap.other;
+            var iconSvg = buildIconSvg(section.icon);
+
+            var $navItem = $('<button type="button" class="enhancement-settings-nav-item" role="tab" aria-selected="false" tabindex="-1"></button>')
                 .attr('data-section', sectionId)
+                .attr('data-section-key', section.key)
                 .attr('aria-controls', sectionId);
+            $navItem.append($('<span class="enhancement-settings-nav-icon" aria-hidden="true"></span>').html(iconSvg));
             $navItem.append($('<span class="enhancement-settings-nav-label"></span>').text(section.heading));
             $navItem.append($('<span class="enhancement-settings-nav-short"></span>').text(section.title));
-            $nav.append($navItem);
+            if (section.key === 'update') {
+                $navItem.append($('<span class="enhancement-settings-nav-dot" title="发现新版本" aria-hidden="true"></span>'));
+            }
+            var $badge = $('<span class="enhancement-settings-nav-badge is-empty"></span>');
+            $navItem.append($badge);
+            groupObj.el.append($navItem);
 
             var $panel = $('<section class="enhancement-settings-panel" role="tabpanel"></section>')
                 .attr('data-section', sectionId)
+                .attr('data-section-key', section.key)
                 .attr('id', sectionId);
-            $panel.append($('<div class="enhancement-settings-panel-head"><h3></h3></div>').find('h3').text(section.heading).end());
+            var $panelHead = $('<div class="enhancement-settings-panel-head"></div>');
+            var $panelTitle = $('<div class="enhancement-settings-panel-title"></div>')
+                .append($('<span class="enhancement-settings-panel-icon" aria-hidden="true"></span>').html(iconSvg))
+                .append($('<h3></h3>').text(section.heading));
+            var $panelMeta = $('<span class="enhancement-settings-panel-meta"></span>').text(groupObj.label);
+            $panelHead.append($panelTitle).append($panelMeta);
+            $panel.append($panelHead);
+
             $.each(section.nodes, function (_, node) {
                 var $node = $(node);
                 $node.children('.enhancement-title').remove();
@@ -458,15 +883,76 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
                 splitField(node);
                 $panel.append(node);
             });
+
+            var totalCount = $panel.children('.typecho-option').length;
+            if (section.showBadge && totalCount > 0) {
+                $panelMeta.text(groupObj.label + ' · ' + totalCount + ' 项');
+            }
+            if ($panel.find('.enhancement-update-upgrade:not(.is-hidden)').length > 0) {
+                $navItem.addClass('has-update');
+            }
+
             $main.append($panel);
-            panels.push({
+            var panelItem = {
                 id: sectionId,
+                key: section.key,
+                group: groupObj,
+                showBadge: section.showBadge,
+                totalCount: totalCount,
                 nav: $navItem,
+                badge: $badge,
                 panel: $panel
-            });
+            };
+            groupObj.items.push(panelItem);
+            panels.push(panelItem);
+            panelsByKey[section.key] = panelItem;
         });
 
-        var currentSectionId = panels[0].id;
+        $.each(groupDefs, function (_, def) {
+            var g = groupMap[def.id];
+            if (g && g.items.length) {
+                $nav.append(g.el);
+                navGroups.push(g);
+            }
+        });
+
+        var storageKey = 'enhancement_settings_active_tab';
+        function readSavedSectionKey() {
+            var hash = window.location.hash || '';
+            var m = hash.match(/enh-tab=([a-z0-9-]+)/i);
+            if (m && m[1] && panelsByKey[m[1]]) {
+                return m[1];
+            }
+            try {
+                var stored = window.sessionStorage ? window.sessionStorage.getItem(storageKey) : '';
+                if (stored && panelsByKey[stored]) {
+                    return stored;
+                }
+            } catch (e) {
+            }
+            return panels[0].key;
+        }
+
+        function persistSectionKey(key) {
+            if (!key) {
+                return;
+            }
+            try {
+                if (window.sessionStorage) {
+                    window.sessionStorage.setItem(storageKey, key);
+                }
+            } catch (e) {
+            }
+            try {
+                if (window.history && window.history.replaceState) {
+                    window.history.replaceState(null, '', '#enh-tab=' + encodeURIComponent(key));
+                }
+            } catch (e) {
+            }
+        }
+
+        var initialKey = readSavedSectionKey();
+        var currentSectionId = panelsByKey[initialKey] ? panelsByKey[initialKey].id : panels[0].id;
         var showAll = false;
         var $searchInput = $search.find('input');
 
@@ -499,6 +985,9 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
 
             $box.find('.enhancement-update-status').html(html);
             $box.find('.enhancement-update-upgrade').toggleClass('is-hidden', !hasUpdate);
+            if (panelsByKey.update) {
+                panelsByKey.update.nav.toggleClass('has-update', hasUpdate);
+            }
         }
 
         $app.on('click', '[data-enhancement-post-url]', function (event) {
@@ -596,15 +1085,30 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             });
         });
 
-        function updateLayout() {
+        function centerActiveNavOnMobile($item) {
+            if (!window.matchMedia || !window.matchMedia('(max-width: 991px)').matches) {
+                return;
+            }
+            var el = $item && $item.get(0);
+            if (el && el.scrollIntoView) {
+                try {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                } catch (e) {
+                    el.scrollIntoView(false);
+                }
+            }
+        }
+
+        function updateLayout(shouldScrollMobile) {
             var keyword = $.trim(($searchInput.val() || '').toLowerCase());
             var isSearching = keyword !== '';
             var visibleCount = 0;
+            var firstVisibleTab = null;
 
             $app.toggleClass('is-searching', isSearching);
 
             $.each(panels, function (_, item) {
-                var hasMatch = false;
+                var matchCount = 0;
                 item.panel.children('.typecho-option').each(function () {
                     var $option = $(this);
                     var matched = true;
@@ -613,22 +1117,64 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
                     }
                     $option.toggle(matched);
                     if (matched) {
-                        hasMatch = true;
+                        matchCount++;
                     }
                 });
 
-                item.nav.toggle(!isSearching || hasMatch);
+                var navVisible = !isSearching || matchCount > 0;
+                item.navVisible = navVisible;
+                item.nav.toggle(navVisible).prop('hidden', !navVisible);
+                if (!navVisible) {
+                    item.nav.removeClass('is-search-focus');
+                }
+                if (navVisible && !firstVisibleTab) {
+                    firstVisibleTab = item;
+                }
 
-                var shouldShow = isSearching ? hasMatch : (showAll || item.id === currentSectionId);
+                if (isSearching) {
+                    if (matchCount > 0) {
+                        item.badge.text(String(matchCount)).removeClass('is-empty');
+                    } else {
+                        item.badge.text('').addClass('is-empty');
+                    }
+                } else if (item.showBadge && item.totalCount > 0) {
+                    item.badge.text(String(item.totalCount)).removeClass('is-empty');
+                } else {
+                    item.badge.text('').addClass('is-empty');
+                }
+
+                var isActive = !isSearching && item.id === currentSectionId;
+                var shouldShow = isSearching ? (matchCount > 0) : (showAll || isActive);
                 item.panel.toggle(shouldShow);
                 item.panel.prop('hidden', !shouldShow);
-                item.panel.toggleClass('is-active', !isSearching && item.id === currentSectionId);
-                item.nav.toggleClass('is-active', !isSearching && item.id === currentSectionId);
-                item.nav.attr('aria-selected', (!isSearching && item.id === currentSectionId) ? 'true' : 'false');
+                item.panel.toggleClass('is-active', isActive);
+                item.nav.toggleClass('is-active', isActive);
+                item.nav.attr('aria-selected', isActive ? 'true' : 'false');
+                if (!isSearching) {
+                    item.nav.removeClass('is-search-focus');
+                    item.nav.attr('tabindex', isActive ? '0' : '-1');
+                } else {
+                    item.nav.attr('tabindex', navVisible && firstVisibleTab === item ? '0' : '-1');
+                }
+
+                if (isActive && shouldScrollMobile) {
+                    centerActiveNavOnMobile(item.nav);
+                }
 
                 if (shouldShow) {
                     visibleCount++;
                 }
+            });
+
+            $.each(navGroups, function (_, group) {
+                var groupVisible = false;
+                $.each(group.items, function (_, item) {
+                    if (item.navVisible) {
+                        groupVisible = true;
+                        return false;
+                    }
+                });
+                group.el.toggle(groupVisible).prop('hidden', !groupVisible);
             });
 
             $empty.toggleClass('is-visible', isSearching && visibleCount === 0);
@@ -640,40 +1186,95 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
             }
         }
 
-        $nav.on('click', '.enhancement-settings-nav-item', function () {
-            var sectionId = $(this).attr('data-section') || '';
+        function activateSectionByNav($btn, focusButton) {
+            var sectionId = $btn.attr('data-section') || '';
+            var sectionKey = $btn.attr('data-section-key') || '';
             if (!sectionId) {
                 return;
             }
 
             if ($app.hasClass('is-searching')) {
+                $nav.find('.enhancement-settings-nav-item').removeClass('is-search-focus').attr('tabindex', '-1');
+                $btn.addClass('is-search-focus').attr('tabindex', '0');
                 var $target = $main.find('.enhancement-settings-panel[data-section="' + sectionId + '"]');
                 if ($target.length && $target.is(':visible') && $target.get(0).scrollIntoView) {
                     $target.get(0).scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+                centerActiveNavOnMobile($btn);
+                if (focusButton) {
+                    $btn.trigger('focus');
                 }
                 return;
             }
 
             currentSectionId = sectionId;
-            updateLayout();
+            persistSectionKey(sectionKey);
+            updateLayout(true);
+            if (focusButton) {
+                $btn.trigger('focus');
+            }
+        }
+
+        $nav.on('click', '.enhancement-settings-nav-item', function () {
+            activateSectionByNav($(this), false);
+        });
+
+        $nav.on('keydown', '.enhancement-settings-nav-item', function (event) {
+            var key = event.key || '';
+            if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') {
+                return;
+            }
+            var $visibleItems = $nav.find('.enhancement-settings-nav-item').filter(function () {
+                return !this.hidden && this.style.display !== 'none';
+            });
+            if (!$visibleItems.length) {
+                return;
+            }
+            event.preventDefault();
+            var idx = $visibleItems.index(this);
+            var nextIdx = idx;
+            if (key === 'Home') {
+                nextIdx = 0;
+            } else if (key === 'End') {
+                nextIdx = $visibleItems.length - 1;
+            } else if (key === 'ArrowDown' || key === 'ArrowRight') {
+                nextIdx = (idx + 1) % $visibleItems.length;
+            } else {
+                nextIdx = (idx - 1 + $visibleItems.length) % $visibleItems.length;
+            }
+            activateSectionByNav($visibleItems.eq(nextIdx), true);
         });
 
         $toggleBtn.on('click', function () {
             if ($app.hasClass('is-searching')) {
                 $searchInput.val('');
-                updateLayout();
+                updateLayout(true);
                 return;
             }
 
             showAll = !showAll;
-            updateLayout();
+            updateLayout(false);
         });
 
         $searchInput.on('input', function () {
-            updateLayout();
+            updateLayout(false);
+        }).on('keydown', function (event) {
+            if (event.key === 'Escape' && $.trim($searchInput.val() || '') !== '') {
+                event.preventDefault();
+                $searchInput.val('');
+                updateLayout(true);
+            }
         });
 
-            updateLayout();
+        $(window).on('hashchange', function () {
+            var nextKey = readSavedSectionKey();
+            if (panelsByKey[nextKey] && panelsByKey[nextKey].id !== currentSectionId) {
+                currentSectionId = panelsByKey[nextKey].id;
+                updateLayout(true);
+            }
+        });
+
+            updateLayout(true);
         });
 
         return true;
