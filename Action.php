@@ -2138,11 +2138,49 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
         }
     }
 
-    private function buildMomentPayload($includeSource = false, $includeCreated = false)
+    private function momentsRedirectUrl(): string
+    {
+        $query = array(
+            'panel' => 'Enhancement/manage-moments.php'
+        );
+
+        $status = strtolower(trim((string)$this->request->get('return_status', '')));
+        if (in_array($status, array('public', 'private'), true)) {
+            $query['status'] = $status;
+        }
+
+        $source = strtolower(trim((string)$this->request->get('return_source', '')));
+        if (in_array($source, array('web', 'mobile', 'api', 'qq', 'weixin'), true)) {
+            $query['source'] = $source;
+        }
+
+        $tag = trim((string)$this->request->get('return_tag', ''));
+        if ($tag !== '' && Typecho_Common::strLen($tag) <= 64) {
+            $query['tag'] = $tag;
+        }
+
+        $sort = strtolower(trim((string)$this->request->get('return_sort', '')));
+        if (in_array($sort, array('oldest', 'likes'), true)) {
+            $query['sort'] = $sort;
+        }
+
+        $keywords = trim((string)$this->request->get('return_keywords', ''));
+        if ($keywords !== '' && Typecho_Common::strLen($keywords) <= 120) {
+            $query['keywords'] = $keywords;
+        }
+
+        $page = intval($this->request->get('return_page', 0));
+        if ($page > 1) {
+            $query['page'] = $page;
+        }
+
+        return Typecho_Common::url('extending.php?' . http_build_query($query), $this->options->adminUrl);
+    }
+
+    private function buildMomentPayload($includeSource = false, $includeCreated = false, ?array $existing = null)
     {
         $moment = array();
-        $moment['content'] = (string)$this->request->get('content');
-        $moment['tags'] = $this->request->filter('xss')->tags;
+        $rawContent = trim((string)$this->request->get('content'));
         $moment['status'] = Enhancement_Plugin::normalizeMomentStatus($this->request->get('status'), 'public');
         $moment['latitude'] = Enhancement_Plugin::normalizeMomentLatitude($this->request->get('latitude'));
         $moment['longitude'] = Enhancement_Plugin::normalizeMomentLongitude($this->request->get('longitude'));
@@ -2158,20 +2196,51 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             $moment['source'] = Enhancement_Plugin::detectMomentSourceByUserAgent($this->request->getServer('HTTP_USER_AGENT'));
         }
 
+        $timezoneOffset = (int)$this->options->timezone;
+        $createdRaw = trim((string)$this->request->get('created', ''));
+        $parsedCreated = $createdRaw !== '' ? Enhancement_MomentsHelper::parseTimestamp($createdRaw, $timezoneOffset) : null;
         if ($includeCreated) {
-            $moment['created'] = $this->options->time;
+            $moment['created'] = $parsedCreated !== null ? $parsedCreated : $this->options->time;
+        } elseif ($parsedCreated !== null) {
+            $existingCreated = is_array($existing) && isset($existing['created']) && is_numeric($existing['created'])
+                ? intval($existing['created'])
+                : 0;
+            $existingFormatted = $existingCreated > 0
+                ? Enhancement_MomentsHelper::formatDateTimeLocal($existingCreated, $timezoneOffset)
+                : '';
+            if ($existingFormatted === '' || $createdRaw !== $existingFormatted) {
+                $moment['created'] = $parsedCreated;
+            }
         }
 
-        $mediaRaw = $this->request->get('media');
-        $mediaRaw = is_string($mediaRaw) ? trim($mediaRaw) : $mediaRaw;
-        if (empty($mediaRaw)) {
-            $cleanedContent = $moment['content'];
-            $mediaItems = Enhancement_Plugin::extractMediaFromContent($moment['content'], $cleanedContent);
-            $moment['media'] = !empty($mediaItems) ? json_encode($mediaItems, JSON_UNESCAPED_UNICODE) : null;
-            $moment['content'] = $cleanedContent;
-        } else {
-            $moment['media'] = $mediaRaw;
+        $mediaValid = true;
+        $submittedMedia = Enhancement_MomentsHelper::parseMedia($this->request->get('media'), true, $mediaValid);
+        $cleanedContent = $rawContent;
+        $extractedRaw = Enhancement_Plugin::extractMediaFromContent($rawContent, $cleanedContent);
+        $extractedMedia = array();
+        foreach ($extractedRaw as $item) {
+            $url = is_array($item) && isset($item['url']) ? trim((string)$item['url']) : '';
+            if ($url !== '' && Enhancement_MomentsHelper::isSafeMediaUrl($url, true)) {
+                $extractedMedia[] = array(
+                    'type' => Enhancement_MomentsHelper::detectMediaTypeByUrl($url, isset($item['type']) ? (string)$item['type'] : ''),
+                    'url' => $url
+                );
+            }
         }
+        $mergedMedia = Enhancement_MomentsHelper::mergeMedia($submittedMedia, $extractedMedia);
+
+        if ($cleanedContent === '' && !empty($mergedMedia)) {
+            $cleanedContent = Enhancement_MomentsHelper::imageFallbackText();
+        }
+        $moment['content'] = $cleanedContent;
+        $moment['media'] = Enhancement_MomentsHelper::encodeMedia($mergedMedia);
+
+        $rawTags = (string)$this->request->filter('xss')->tags;
+        $tagsList = Enhancement_MomentsHelper::parseTags($rawTags);
+        if (empty($tagsList) && $includeCreated) {
+            $tagsList = Enhancement_MomentsHelper::extractHashtagsFromContent($cleanedContent);
+        }
+        $moment['tags'] = Enhancement_MomentsHelper::encodeTags($tagsList, 200);
 
         return $moment;
     }
@@ -2195,7 +2264,7 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
         $this->widget('Widget_Notice')->highlight('moment-' . $mid);
         $this->widget('Widget_Notice')->set(_t('瞬间已发布'), null, 'success');
-        $this->response->redirect(Typecho_Common::url('extending.php?panel=Enhancement%2Fmanage-moments.php', $this->options->adminUrl));
+        $this->response->redirect($this->momentsRedirectUrl());
     }
 
     public function updateMoment()
@@ -2206,11 +2275,33 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
         Enhancement_Plugin::ensureMomentsTable();
 
-        $moment = $this->buildMomentPayload(false, false);
-        $mid = $this->request->get('mid');
+        $mid = intval($this->request->get('mid'));
+        $existing = $this->db->fetchRow(
+            $this->db->select('mid', 'created')
+                ->from($this->prefix . 'moments')
+                ->where('mid = ?', $mid)
+                ->limit(1)
+        );
+        $moment = $this->buildMomentPayload(false, false, is_array($existing) ? $existing : null);
 
         try {
             $this->db->query($this->db->update($this->prefix . 'moments')->rows($moment)->where('mid = ?', $mid));
+            if (
+                is_array($existing)
+                && isset($moment['created'], $existing['created'])
+                && intval($moment['created']) !== intval($existing['created'])
+            ) {
+                try {
+                    $this->db->query(
+                        $this->db->update($this->prefix . 'moments_comments')
+                            ->rows(array('moment_created' => intval($moment['created'])))
+                            ->where('mid = ?', $mid)
+                            ->where('moment_created = ?', intval($existing['created']))
+                    );
+                } catch (Exception $e) {
+                    // Ignore when moments_comments mapping table is absent.
+                }
+            }
         } catch (Exception $e) {
             $this->widget('Widget_Notice')->set(_t('瞬间更新失败，可能是数据表不存在'), null, 'error');
             $this->response->goBack();
@@ -2218,18 +2309,158 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
         $this->widget('Widget_Notice')->highlight('moment-' . $mid);
         $this->widget('Widget_Notice')->set(_t('瞬间已更新'), null, 'success');
-        $this->response->redirect(Typecho_Common::url('extending.php?panel=Enhancement%2Fmanage-moments.php', $this->options->adminUrl));
+        $this->response->redirect($this->momentsRedirectUrl());
+    }
+
+    public function updateMomentStatus($targetStatus = null)
+    {
+        Enhancement_Plugin::ensureMomentsTable();
+
+        $mids = $this->request->filter('int')->getArray('mid');
+        if (empty($mids)) {
+            $singleMid = intval($this->request->get('mid', 0));
+            if ($singleMid > 0) {
+                $mids = array($singleMid);
+            }
+        }
+
+        $cleanMids = array();
+        foreach ((array)$mids as $mid) {
+            $mid = intval($mid);
+            if ($mid > 0) {
+                $cleanMids[$mid] = $mid;
+            }
+        }
+
+        $updatedCount = 0;
+        $lastStatus = '';
+        if (!empty($cleanMids)) {
+            foreach ($cleanMids as $mid) {
+                try {
+                    if ($targetStatus === null) {
+                        $row = $this->db->fetchRow(
+                            $this->db->select('status')
+                                ->from($this->prefix . 'moments')
+                                ->where('mid = ?', $mid)
+                                ->limit(1)
+                        );
+                        if (!$row) {
+                            continue;
+                        }
+                        $current = Enhancement_Plugin::normalizeMomentStatus(isset($row['status']) ? $row['status'] : '', 'public');
+                        $nextStatus = $current === 'private' ? 'public' : 'private';
+                    } else {
+                        $nextStatus = Enhancement_Plugin::normalizeMomentStatus($targetStatus, 'public');
+                    }
+
+                    $this->db->query(
+                        $this->db->update($this->prefix . 'moments')
+                            ->rows(array('status' => $nextStatus))
+                            ->where('mid = ?', $mid)
+                    );
+                    $updatedCount++;
+                    $lastStatus = $nextStatus;
+                } catch (Exception $e) {
+                    // Continue processing remaining records.
+                }
+            }
+        }
+
+        if ($this->shouldUseJsonUploadResponse() || $this->request->isAjax()) {
+            $this->response->throwJson(array(
+                'success' => $updatedCount > 0,
+                'updated' => $updatedCount,
+                'status' => $lastStatus,
+                'message' => $updatedCount > 0
+                    ? ($lastStatus === 'private' ? _t('已设为私密') : _t('已设为公开'))
+                    : _t('未更新任何瞬间状态')
+            ));
+            return;
+        }
+
+        if ($updatedCount > 0) {
+            $label = $targetStatus === 'private'
+                ? _t('已将 %d 条瞬间设为私密', $updatedCount)
+                : ($targetStatus === 'public'
+                    ? _t('已将 %d 条瞬间设为公开', $updatedCount)
+                    : ($lastStatus === 'private' ? _t('瞬间已设为私密') : _t('瞬间已设为公开')));
+            $this->widget('Widget_Notice')->set($label, null, 'success');
+        } else {
+            $this->widget('Widget_Notice')->set(_t('没有瞬间状态被更新'), null, 'notice');
+        }
+
+        $this->response->redirect($this->momentsRedirectUrl());
+    }
+
+    public function uploadMomentMedia()
+    {
+        if (!$this->request->isPost()) {
+            $this->response->setStatus(405);
+            $this->response->setHeader('Allow', 'POST');
+            $this->response->throwJson(array('success' => false, 'message' => _t('请使用 POST 请求上传图片')));
+            return;
+        }
+
+        $file = null;
+        if (isset($_FILES['file']) && is_array($_FILES['file'])) {
+            $file = $_FILES['file'];
+        } elseif (isset($_FILES['image']) && is_array($_FILES['image'])) {
+            $file = $_FILES['image'];
+        }
+
+        if (!is_array($file)) {
+            $this->response->setStatus(400);
+            $this->response->throwJson(array('success' => false, 'message' => _t('请选择要上传的图片')));
+            return;
+        }
+
+        $tmpName = isset($file['tmp_name']) ? (string)$file['tmp_name'] : '';
+        if ($tmpName === '' || !is_uploaded_file($tmpName)) {
+            $this->response->setStatus(400);
+            $this->response->throwJson(array('success' => false, 'message' => _t('无效的上传文件')));
+            return;
+        }
+
+        try {
+            $item = Enhancement_MomentsHelper::storeUploadedImage($file);
+            $this->response->throwJson(array(
+                'success' => true,
+                'item' => $item,
+                'url' => $item['url']
+            ));
+        } catch (Throwable $e) {
+            $this->response->setStatus(400);
+            $this->response->throwJson(array(
+                'success' => false,
+                'message' => $e->getMessage() ?: _t('图片上传失败')
+            ));
+        }
     }
 
     public function deleteMoment()
     {
         $mids = $this->request->filter('int')->getArray('mid');
+        if (empty($mids)) {
+            $singleMid = intval($this->request->get('mid', 0));
+            if ($singleMid > 0) {
+                $mids = array($singleMid);
+            }
+        }
         $deleteCount = 0;
         if ($mids && is_array($mids)) {
             foreach ($mids as $mid) {
+                $mid = intval($mid);
+                if ($mid <= 0) {
+                    continue;
+                }
                 try {
                     if ($this->db->query($this->db->delete($this->prefix . 'moments')->where('mid = ?', $mid))) {
                         $deleteCount++;
+                        try {
+                            $this->db->query($this->db->delete($this->prefix . 'moments_comments')->where('mid = ?', $mid));
+                        } catch (Exception $e) {
+                            // ignore when moments_comments table is absent
+                        }
                     }
                 } catch (Exception $e) {
                     // ignore delete errors
@@ -2237,11 +2468,11 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             }
         }
         $this->widget('Widget_Notice')->set(
-            $deleteCount > 0 ? _t('瞬间已经删除') : _t('没有瞬间被删除'),
+            $deleteCount > 0 ? _t('已删除 %d 条瞬间', $deleteCount) : _t('没有瞬间被删除'),
             null,
             $deleteCount > 0 ? 'success' : 'notice'
         );
-        $this->response->redirect(Typecho_Common::url('extending.php?panel=Enhancement%2Fmanage-moments.php', $this->options->adminUrl));
+        $this->response->redirect($this->momentsRedirectUrl());
     }
 
     public function batchGenerateAiSummary()
@@ -2518,7 +2749,8 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             'ai-summary-batch' => 'batchGenerateAiSummary',
             'ai-slug-translate' => 'previewAiSlug',
             'refresh-friend-posts' => 'refreshFriendPosts',
-            'resolve-attachment-urls' => 'resolveAttachmentUrls'
+            'resolve-attachment-urls' => 'resolveAttachmentUrls',
+            'upload-moment-media' => 'uploadMomentMedia'
         );
 
         if ($action === 'enhancement-submit' || $this->request->is('do=submit')) {
@@ -2550,7 +2782,10 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             $this->on($this->request->is('do=insert'))->insertMoment();
             $this->on($this->request->is('do=update'))->updateMoment();
             $this->on($this->request->is('do=delete'))->deleteMoment();
-            $this->response->redirect(Typecho_Common::url('extending.php?panel=Enhancement%2Fmanage-moments.php', $this->options->adminUrl));
+            $this->on($this->request->is('do=public'))->updateMomentStatus('public');
+            $this->on($this->request->is('do=private'))->updateMomentStatus('private');
+            $this->on($this->request->is('do=toggle-status'))->updateMomentStatus(null);
+            $this->response->redirect($this->momentsRedirectUrl());
             return;
         }
 

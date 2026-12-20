@@ -171,6 +171,9 @@ class Enhancement_FormHelper
         $tags = new Typecho_Widget_Helper_Form_Element_Text('tags', null, null, _t('标签'), _t('可填逗号分隔或 JSON 数组'));
         $form->addInput($tags);
 
+        $media = new Typecho_Widget_Helper_Form_Element_Hidden('media');
+        $form->addInput($media);
+
         $status = new Typecho_Widget_Helper_Form_Element_Radio(
             'status',
             array(
@@ -182,6 +185,15 @@ class Enhancement_FormHelper
             _t('公开：前台 API 默认可见；私密：仅携带有效 Token 请求 API 时可见')
         );
         $form->addInput($status);
+
+        $created = new Typecho_Widget_Helper_Form_Element_Text(
+            'created',
+            null,
+            null,
+            _t('发布时间'),
+            _t('留空默认使用当前时间，支持 YYYY-MM-DD HH:mm 格式')
+        );
+        $form->addInput($created);
 
         $locationAddress = new Typecho_Widget_Helper_Form_Element_Text(
             'location_address',
@@ -242,8 +254,12 @@ class Enhancement_FormHelper
             }
 
             $content->value($item['content']);
-            $tags->value($item['tags']);
+            $tags->value(Enhancement_MomentsHelper::formatTagsForInput(isset($item['tags']) ? $item['tags'] : ''));
+            $media->value(isset($item['media']) ? $item['media'] : '');
             $status->value(isset($item['status']) ? Enhancement_Plugin::normalizeMomentStatus($item['status'], 'public') : 'public');
+            $created->value(isset($item['created']) && is_numeric($item['created']) && intval($item['created']) > 0
+                ? Enhancement_MomentsHelper::formatDateTimeLocal(intval($item['created']))
+                : '');
             $locationAddress->value(isset($item['location_address']) ? $item['location_address'] : '');
             $latitude->value(isset($item['latitude']) ? $item['latitude'] : '');
             $longitude->value(isset($item['longitude']) ? $item['longitude'] : '');
@@ -263,9 +279,14 @@ class Enhancement_FormHelper
         }
 
         if ('insert' == $action || 'update' == $action) {
-            $content->addRule('required', _t('必须填写内容'));
+            if (!self::hasSubmittedMomentMedia()) {
+                $content->addRule('required', _t('请填写瞬间内容或添加图片/视频'));
+            }
+            $content->addRule(array('Enhancement_FormHelper', 'validateMomentContentOrMedia'), _t('请填写瞬间内容或添加图片/视频'));
             $tags->addRule('maxLength', _t('标签最多包含200个字符'), 200);
+            $media->addRule(array('Enhancement_FormHelper', 'validateMomentMedia'), _t('媒体列表格式无效'));
             $status->addRule(array('Enhancement_Plugin', 'validateMomentStatus'), _t('状态值无效'));
+            $created->addRule(array('Enhancement_FormHelper', 'validateMomentCreated'), _t('发布时间格式不正确'));
             $locationAddress->addRule('maxLength', _t('定位地址最多255个字符'), 255);
             $latitude->addRule(array('Enhancement_Plugin', 'validateMomentLatitude'), _t('纬度格式不正确，范围应为 -90 到 90'));
             $longitude->addRule(array('Enhancement_Plugin', 'validateMomentLongitude'), _t('经度格式不正确，范围应为 -180 到 180'));
@@ -276,6 +297,35 @@ class Enhancement_FormHelper
         }
 
         return $form;
+    }
+
+    private static function hasSubmittedMomentMedia(): bool
+    {
+        $mediaRaw = Typecho_Request::getInstance()->get('media');
+        $valid = true;
+        $items = Enhancement_MomentsHelper::parseMedia($mediaRaw, true, $valid);
+        return $valid && !empty($items);
+    }
+
+    public static function validateMomentContentOrMedia($content): bool
+    {
+        return trim((string)$content) !== '' || self::hasSubmittedMomentMedia();
+    }
+
+    public static function validateMomentMedia($media): bool
+    {
+        $valid = true;
+        Enhancement_MomentsHelper::parseMedia($media, true, $valid);
+        return $valid;
+    }
+
+    public static function validateMomentCreated($created): bool
+    {
+        if (trim((string)$created) === '') {
+            return true;
+        }
+
+        return Enhancement_MomentsHelper::parseTimestamp($created) !== null;
     }
 
     private static function recordExists($table, $primaryKey, $value)

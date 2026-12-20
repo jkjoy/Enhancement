@@ -251,6 +251,9 @@ class Enhancement_LifecycleHelper
         $installDb = Typecho_Db::get();
         $type = explode('_', $installDb->getAdapterName());
         $type = array_pop($type);
+        if ($type === 'Mysqli') {
+            $type = 'Mysql';
+        }
         $prefix = $installDb->getPrefix();
         $scripts = file_get_contents(__DIR__ . '/sql/' . $type . '.sql');
         $scripts = str_replace('typecho_', $prefix, $scripts);
@@ -302,6 +305,7 @@ class Enhancement_LifecycleHelper
             $tables = array(
                 'links' => $deleteLinksTable,
                 'moments' => $deleteMomentsTable,
+                'moments_comments' => $deleteMomentsTable,
                 'bot_moment_drafts' => $deleteMomentsTable,
                 'bot_moments_receipts' => $deleteMomentsTable,
                 'qq_notify_queue' => $deleteQqQueueTable

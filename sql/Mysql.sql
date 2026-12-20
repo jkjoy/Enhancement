@@ -24,8 +24,18 @@ CREATE TABLE IF NOT EXISTS `typecho_moments` (
   `longitude` varchar(20) DEFAULT NULL COMMENT '经度',
   `location_address` varchar(255) DEFAULT NULL COMMENT '定位地址',
   `created` int(10) UNSIGNED DEFAULT '0' COMMENT '创建时间',
+  `likes` int(10) UNSIGNED NOT NULL DEFAULT 0 COMMENT '点赞数',
   PRIMARY KEY (`mid`),
   KEY `idx_moments_status_mid` (`status`, `mid`)
+) ENGINE=InnoDB DEFAULT CHARSET=%charset%;
+
+CREATE TABLE IF NOT EXISTS `typecho_moments_comments` (
+  `comment_id` int(10) UNSIGNED NOT NULL,
+  `mid` int(10) UNSIGNED NOT NULL,
+  `moment_created` int(10) UNSIGNED NOT NULL,
+  `comment_created` int(10) UNSIGNED NOT NULL,
+  PRIMARY KEY (`comment_id`),
+  KEY `idx_moments_comments_mid` (`mid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=%charset%;
 
 CREATE TABLE IF NOT EXISTS `typecho_qq_notify_queue` (

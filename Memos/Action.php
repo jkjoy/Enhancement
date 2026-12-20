@@ -247,12 +247,35 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
         $page = max(1, intval($this->request->get('page', 1)));
         $offset = ($page - 1) * $limit;
 
+        $statusFilter = strtolower(trim((string)$this->request->get('status', '')));
+        if (!in_array($statusFilter, array('public', 'private'), true)) {
+            $statusFilter = '';
+        }
+        $sourceFilter = strtolower(trim((string)$this->request->get('source', '')));
+        if (!in_array($sourceFilter, array('web', 'mobile', 'api', 'qq', 'weixin'), true)) {
+            $sourceFilter = '';
+        }
+        $tagFilter = trim((string)$this->request->get('tag', ''));
+        $keywordFilter = trim((string)$this->request->get('q', $this->request->get('keywords', '')));
+
         $sql = $this->db->select()->from($this->prefix . 'moments')
-            ->order($this->prefix . 'moments.mid', Typecho_Db::SORT_DESC)
-            ->limit($limit)
-            ->offset($offset);
+            ->order($this->prefix . 'moments.mid', Typecho_Db::SORT_DESC);
         if (!$showAll) {
-            $sql->where('status = ? OR status IS NULL OR status = ?', 'public', '');
+            $sql->where('(status = ? OR status IS NULL OR status = ?)', 'public', '');
+        } elseif ($statusFilter === 'private') {
+            $sql->where('status = ?', 'private');
+        } elseif ($statusFilter === 'public') {
+            $sql->where('(status = ? OR status IS NULL OR status = ?)', 'public', '');
+        }
+        if ($sourceFilter !== '') {
+            $sql->where('source = ?', $sourceFilter);
+        }
+        if ($keywordFilter !== '') {
+            $like = '%' . $keywordFilter . '%';
+            $sql->where('(content LIKE ? OR tags LIKE ? OR location_address LIKE ?)', $like, $like, $like);
+        }
+        if ($tagFilter === '') {
+            $sql->limit($limit)->offset($offset);
         }
 
         try {
@@ -277,22 +300,37 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
             }
         }
 
+        $tagFilterLower = $tagFilter !== ''
+            ? (function_exists('mb_strtolower') ? mb_strtolower($tagFilter, 'UTF-8') : strtolower($tagFilter))
+            : '';
+
         $items = array();
+        $matchedIndex = 0;
         foreach ($rows as $row) {
             $momentStatus = Enhancement_Plugin::normalizeMomentStatus(isset($row['status']) ? $row['status'] : '', 'public');
             if (!$showAll && $momentStatus !== 'public') {
                 continue;
             }
 
-            $tagsRaw = isset($row['tags']) ? trim($row['tags']) : '';
-            $tags = array();
-            if ($tagsRaw !== '') {
-                $decodedTags = json_decode($tagsRaw, true);
-                foreach (is_array($decodedTags) ? $decodedTags : explode(',', $tagsRaw) as $tag) {
-                    $tag = trim((string)$tag);
-                    if ($tag !== '') {
-                        $tags[] = $tag;
+            $tags = Enhancement_MomentsHelper::parseTags(isset($row['tags']) ? $row['tags'] : '');
+            if ($tagFilterLower !== '') {
+                $hasTag = false;
+                foreach ($tags as $tagItem) {
+                    $tagLower = function_exists('mb_strtolower') ? mb_strtolower($tagItem, 'UTF-8') : strtolower($tagItem);
+                    if ($tagLower === $tagFilterLower) {
+                        $hasTag = true;
+                        break;
                     }
+                }
+                if (!$hasTag) {
+                    continue;
+                }
+                $matchedIndex++;
+                if ($matchedIndex <= $offset) {
+                    continue;
+                }
+                if (count($items) >= $limit) {
+                    break;
                 }
             }
 
@@ -330,7 +368,9 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
                 'status' => $momentStatus,
                 'source' => Enhancement_Plugin::normalizeMomentSource(isset($row['source']) ? $row['source'] : '', 'web'),
                 'latitude' => $latitude,
-                'longitude' => $longitude
+                'longitude' => $longitude,
+                'location_address' => isset($row['location_address']) ? trim((string)$row['location_address']) : '',
+                'likes' => isset($row['likes']) && is_numeric($row['likes']) ? max(0, intval($row['likes'])) : 0
             );
         }
 
@@ -396,16 +436,14 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
         }
 
         $content = trim((string)$content);
-        if ($content === '') {
-            $this->fail(400, _t('内容不能为空'));
-            return;
-        }
-
-        $tags = $this->encodeTags($tagsValue);
         $mediaValid = true;
         $media = $this->sanitizeMedia($mediaValue, $mediaValid);
         if (!$mediaValid) {
             $this->fail(400, _t('媒体参数格式无效'));
+            return;
+        }
+        if ($content === '' && $media === null) {
+            $this->fail(400, _t('内容不能为空'));
             return;
         }
         if ($media === null) {
@@ -415,24 +453,20 @@ class Enhancement_Memos_Action extends Typecho_Widget implements Widget_Interfac
                 $media = json_encode($mediaItems, JSON_UNESCAPED_UNICODE);
                 $content = $cleanedContent;
             }
+        } elseif ($content === '') {
+            $content = Enhancement_MomentsHelper::imageFallbackText();
         }
 
-        $created = $this->options->time;
-        if ($createdValue !== null && $createdValue !== '' && (is_scalar($createdValue))) {
-            $isCompactCalendarDate = is_string($createdValue)
-                && preg_match('/^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:\d{6})?$/', trim($createdValue)) === 1;
-            if (!$isCompactCalendarDate && is_numeric($createdValue)) {
-                $created = intval($createdValue);
-            } else {
-                $offset = (int)$this->options->timezone;
-                $timezone = new DateTimeZone(($offset < 0 ? '-' : '+') . gmdate('H:i', abs($offset)));
-                try {
-                    $created = (new DateTimeImmutable((string)$createdValue, $timezone))->getTimestamp();
-                } catch (Exception $e) {
-                    $created = $this->options->time;
-                }
+        $tags = $this->encodeTags($tagsValue);
+        if ($tags === null) {
+            $extractedTags = Enhancement_MomentsHelper::extractHashtagsFromContent($content);
+            if (!empty($extractedTags)) {
+                $tags = json_encode($extractedTags, JSON_UNESCAPED_UNICODE);
             }
         }
+
+        $parsedCreated = Enhancement_MomentsHelper::parseTimestamp($createdValue, (int)$this->options->timezone);
+        $created = $parsedCreated !== null ? $parsedCreated : $this->options->time;
 
         $source = Enhancement_Plugin::normalizeMomentSource($sourceValue, 'api');
         $status = Enhancement_Plugin::normalizeMomentStatus($statusValue, 'public');

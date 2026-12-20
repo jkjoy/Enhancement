@@ -46,6 +46,15 @@
 1. 上传到 `usr/plugins/Enhancement`
 2. 后台启用插件
 
+### 1.14.0 升级说明
+
+本版大幅增强「瞬间」核心能力并全面重构后台瞬间管理页面样式与交互体验，兼容既有数据表、前台主题与 API 调用，无需重新填写配置。
+
+- **瞬间公开点赞与独立评论映射**：新增 `moments.likes` 计数与 `moments_comments` 关联表（自动平滑迁移至 `v3` 结构，支持 MySQL / PostgreSQL / SQLite），提供 `Enhancement_MomentsHelper::publicSelect()` / `likePublic()` 与 `Enhancement_MomentCommentHelper` 挂载原生 Typecho 评论审核与通知流程。
+- **后台媒体上传、防丢图与发布增强**：修复编辑已有瞬间时原有 `media` 丢失的问题；新增管理员图片上传接口（支持点击、拖拽、`Ctrl+V` 粘贴上传与外链图片/视频添加、预览、排序、移除，自动适配 S3 或本地存储）；支持纯媒体瞬间、正文 `#话题` 自动提取、自定义发布时间（编辑时间自动同步评论映射），以及单条一键切换与批量设为公开/私密/删除。
+- **Memos API 扩展**：`GET /api/v1/memos` 新增 `location_address` 与 `likes` 字段，支持 `tag`、`source`、`q`（关键词）及鉴权后的 `status` 筛选；`POST /api/v1/memos` 支持纯媒体发布与正文 `#话题` 自动提取。
+- **后台瞬间管理页重构**：对齐插件设置页视觉规范，采用宽屏双栏粘性布局、顶部概览指标、状态/来源/排序/关键词/热门标签多维筛选、卡片化动态流、长文本展开收起、内置图片灯箱预览及 Markdown 快捷工具栏与 `Ctrl / ⌘ + Enter` 快捷键提交，全面适配桌面与移动端视口。
+
 ### 1.13.7 升级说明
 
 本版修复插件设置页菜单在小屏幕与矮视口下无法完整显示的问题，无需重新填写配置。
@@ -280,7 +289,7 @@ docker exec --user '<PHP运行用户>' '<PHP容器名>' php '/容器内站点路
 `/api/v1/memos`
 
 可选参数：
-`limit`（默认 20，最大 100）、`page`（默认 1）
+`limit`（默认 20，最大 100）、`page`（默认 1）、`tag`（按标签精确筛选）、`source`（`web` / `mobile` / `api` / `qq` / `weixin`）、`q`（按正文/标签/位置模糊搜索）、`status`（仅携带有效 Token 时可筛选 `public` / `private`）
 
 访问范围说明：
 - 默认（不带 Token）：仅返回 `status=public` 的瞬间
@@ -296,8 +305,11 @@ docker exec --user '<PHP运行用户>' '<PHP容器名>' php '/容器内站点路
     "tags": ["生活"],
     "media": [{"type":"PHOTO","url":""}],
     "status": "public",
+    "source": "web",
     "latitude": "39.984104",
-    "longitude": "116.307503"
+    "longitude": "116.307503",
+    "location_address": "上海 · 静安",
+    "likes": 3
   }
 ]
 ```
