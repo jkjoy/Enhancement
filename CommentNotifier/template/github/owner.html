@@ -1,0 +1,85 @@
+<?php
+/**
+ * GitHub 极客通知风格，清爽边框与 Issue 评论卡片结构，适合技术博客与开发者站点
+ *
+ * @package GitHub 极客
+ * @author Enhancement
+ * @version 1.0.0
+ * @link https://www.imsun.org/
+ */
+?>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f6f8fa;margin:0;padding:28px 14px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans SC','PingFang SC',Helvetica,Arial,sans-serif;color:#1f2328;">
+  <tr>
+    <td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;">
+        <tr>
+          <td style="padding:0 4px 14px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="font-size:14px;font-weight:600;color:#1f2328;">
+                  <a href="{siteUrl}" target="_blank" rel="noopener noreferrer" style="color:#1f2328;text-decoration:none;">{siteTitle}</a>
+                  <span style="color:#8c959f;font-weight:400;"> / </span>
+                  <span style="color:#0969da;">comments</span>
+                </td>
+                <td align="right">
+                  <span style="display:inline-block;padding:2px 9px;border-radius:999px;border:1px solid #d0d7de;background-color:#ffffff;color:#1a7f37;font-size:11px;font-weight:600;">New comment</span>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color:#ffffff;border:1px solid #d0d7de;border-radius:10px;overflow:hidden;">
+            <div style="padding:18px 22px 16px;border-bottom:1px solid #d8dee4;">
+              <div style="font-size:17px;font-weight:600;line-height:1.4;color:#1f2328;">
+                <a href="{permalink}" target="_blank" rel="noopener noreferrer" style="color:#1f2328;text-decoration:none;">{title}</a>
+              </div>
+              <div style="margin-top:6px;font-size:12px;color:#656d76;">
+                文章作者：<strong style="color:#1f2328;font-weight:600;">{PostAuthor}</strong> &nbsp;·&nbsp; <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">{time}</span>
+              </div>
+            </div>
+            <div style="padding:20px 22px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #d0d7de;border-radius:8px;overflow:hidden;">
+                <tr>
+                  <td style="padding:10px 14px;background-color:#f6f8fa;border-bottom:1px solid #d0d7de;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td width="30" valign="middle">
+                          <img src="{avatar}" alt="" width="24" height="24" style="display:block;width:24px;height:24px;border-radius:999px;border:1px solid #d0d7de;" />
+                        </td>
+                        <td valign="middle" style="font-size:13px;color:#656d76;">
+                          <strong style="color:#1f2328;font-weight:600;">{author}</strong> commented
+                        </td>
+                        <td align="right" valign="middle" style="font-size:11px;color:#656d76;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">
+                          {mail}
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:16px 18px;background-color:#ffffff;font-size:14px;line-height:1.75;color:#1f2328;word-break:break-word;">
+                    {commentText}
+                  </td>
+                </tr>
+              </table>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
+                <tr>
+                  <td>
+                    <a href="{permalink}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:8px 18px;border-radius:6px;background-color:#1f883d;border:1px solid rgba(31,35,40,0.15);color:#ffffff;font-size:13px;font-weight:600;text-decoration:none;">查看评论</a>
+                    <a href="{manageurl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-left:8px;padding:8px 16px;border-radius:6px;background-color:#f6f8fa;border:1px solid #d0d7de;color:#24292f;font-size:13px;font-weight:500;text-decoration:none;">管理评论</a>
+                  </td>
+                </tr>
+              </table>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:14px 6px 0;font-size:12px;line-height:1.6;color:#656d76;">
+            来源 IP：<span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">{ip}</span> &nbsp;·&nbsp; 您收到此邮件是因为您是 <a href="{siteUrl}" target="_blank" rel="noopener noreferrer" style="color:#0969da;text-decoration:none;">{siteTitle}</a> 的文章作者或管理员。
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
