@@ -26,6 +26,16 @@ try {
 }
 $name = $othertheme;
 
+if ($current === 'preview') {
+    while (ob_get_level() > 0) {
+        @ob_end_clean();
+    }
+    Enhancement_CommentNotifier_TemplateHelper::sendPreviewHeaders();
+    $previewAssetUrl = rtrim((string)$options->pluginUrl, '/') . '/Enhancement/CommentNotifier/template/' . rawurlencode((string)$othertheme) . '/';
+    echo Enhancement_CommentNotifier_TemplateHelper::renderPreviewDocument($othertheme, $theme, $previewAssetUrl);
+    exit;
+}
+
 $title = '编辑邮件模板 ' . $theme;
 if ($current == 'index') {
     $title = '邮件发信模板';
@@ -190,7 +200,8 @@ class Enhancement_CommentNotifier_Console extends Typecho_Widget
                                     <input type="hidden" name="do" value="editTheme"/>
                                     <input type="hidden" name="edit" value="<?php echo $files->currentFile(); ?>"/>
                                     <button type="submit" class="btn primary"><?php _e('保存文件'); ?></button>
-                                    <a href="<?php echo $options->pluginUrl; ?>/Enhancement/CommentNotifier/template/preview.php?file=<?php echo $theme; ?>&theme=<?php echo $othertheme; ?>" target="_blank" id="btn-preview" class="btn" style="align-items: center;display: inline-flex;"><i class="i-exlink"></i> <?php _e('预览模板'); ?></a>
+                                    <?php $editorPreviewUrl = $options->adminUrl . 'extending.php?panel=' . urlencode(Enhancement_Plugin::$commentNotifierPanel) . '&act=preview&file=' . rawurlencode((string)$theme) . '&theme=' . rawurlencode((string)$othertheme); ?>
+                                    <a href="<?php echo htmlspecialchars($editorPreviewUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" id="btn-preview" class="btn" style="align-items: center;display: inline-flex;"><i class="i-exlink"></i> <?php _e('预览模板'); ?></a>
                                 <?php else: ?>
                                     <em><?php _e('此文件无法写入'); ?></em>
                                 <?php endif; ?>

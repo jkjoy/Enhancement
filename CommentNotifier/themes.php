@@ -33,7 +33,7 @@ usort($themes, static function ($left, $right) use ($template) {
                 ? Enhancement_Plugin::appendVersionToAssetUrl($options->pluginUrl . '/Enhancement/CommentNotifier/template/' . rawurlencode($name) . '/' . rawurlencode(basename(current($screens))))
                 : \Typecho\Common::url('noscreen.png', $options->adminStaticUrl('img'));
             $editUrl = $options->adminUrl . 'extending.php?panel=' . urlencode(Enhancement_Plugin::$commentNotifierPanel) . '&act=theme&theme=' . rawurlencode($name);
-            $previewUrl = $options->pluginUrl . '/Enhancement/CommentNotifier/template/preview.php?file=owner.html&theme=' . rawurlencode($name);
+            $previewUrl = $options->adminUrl . 'extending.php?panel=' . urlencode(Enhancement_Plugin::$commentNotifierPanel) . '&act=preview&file=owner.html&theme=' . rawurlencode($name);
             $homepage = Enhancement_MailHelper::safeUrl($info['homepage'] ?? '');
             ?>
             <tr>
