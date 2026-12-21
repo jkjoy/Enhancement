@@ -700,7 +700,9 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
 
         var $looseBlocks = $page.children('.typecho-option').detach();
         var $configForm = $form.detach();
-        var $submit = $configForm.children('.typecho-option-submit').first();
+        var $submits = $configForm.find('.typecho-option-submit');
+        var $submit = $submits.first().detach();
+        $submits.slice(1).remove();
         var $options = $configForm.children('.typecho-option').not('.typecho-option-submit').detach();
 
         var $introBlocks = $looseBlocks.filter(function () {

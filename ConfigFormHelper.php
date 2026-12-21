@@ -713,6 +713,11 @@ class Enhancement_ConfigFormHelper
                     // Accept the binding without rendering or submitting obsolete values.
                     $this->value = '';
                 }
+
+                public function render()
+                {
+                    // Do not emit an empty self-closing <div /> that breaks HTML5 nesting.
+                }
             };
             $placeholder->input->setAttribute('type', 'hidden');
             $form->addInput($placeholder);
