@@ -874,25 +874,43 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
     private function fetchRemoteEnhancementInfo(&$errorMessage)
     {
-        $raw = $this->httpGetText('https://raw.githubusercontent.com/jkjoy/Enhancement/main/Plugin.php', $errorMessage, 20);
-        if ($raw === false) {
-            return false;
-        }
-
-        $raw = ltrim((string)$raw, "\xEF\xBB\xBF");
-        $info = $this->parseUploadPluginInfo($raw);
-        $name = isset($info['name']) ? trim((string)$info['name']) : '';
-        $version = isset($info['version']) ? trim((string)$info['version']) : '';
-        if (strcasecmp($name, 'Enhancement') !== 0 || $version === '') {
+        $raw = $this->httpGetText('https://raw.githubusercontent.com/jkjoy/Enhancement/main/Plugin.php', $errorMessage, 15);
+        if ($raw !== false) {
+            $raw = ltrim((string)$raw, "\xEF\xBB\xBF");
+            $info = $this->parseUploadPluginInfo($raw);
+            $name = isset($info['name']) ? trim((string)$info['name']) : '';
+            $version = isset($info['version']) ? trim((string)$info['version']) : '';
+            if (strcasecmp($name, 'Enhancement') === 0 && $version !== '') {
+                return array(
+                    'version' => $version,
+                    'zip_url' => 'https://github.com/jkjoy/Enhancement/archive/refs/heads/main.zip',
+                    'source_url' => 'https://github.com/jkjoy/Enhancement'
+                );
+            }
             $errorMessage = _t('远程仓库 Plugin.php 校验失败，无法识别 Enhancement 版本');
-            return false;
         }
 
-        return array(
-            'version' => $version,
-            'zip_url' => 'https://github.com/jkjoy/Enhancement/archive/refs/heads/main.zip',
-            'source_url' => 'https://github.com/jkjoy/Enhancement'
-        );
+        $primaryError = trim((string)$errorMessage);
+        $fallbackError = '';
+        $releaseRaw = $this->httpGetText('https://api.github.com/repos/jkjoy/Enhancement/releases/latest', $fallbackError, 12);
+        if ($releaseRaw !== false) {
+            $releaseData = json_decode((string)$releaseRaw, true);
+            $tagName = is_array($releaseData) && isset($releaseData['tag_name']) ? trim((string)$releaseData['tag_name']) : '';
+            $version = $this->normalizeUpdateVersion($tagName);
+            if ($version !== '' && preg_match('/^\d+(?:\.\d+)+(?:-[0-9A-Za-z.-]+)?$/', $version)) {
+                $errorMessage = '';
+                return array(
+                    'version' => $version,
+                    'zip_url' => 'https://github.com/jkjoy/Enhancement/archive/refs/heads/main.zip',
+                    'source_url' => 'https://github.com/jkjoy/Enhancement'
+                );
+            }
+        }
+
+        $errorMessage = $primaryError !== ''
+            ? $primaryError
+            : ($fallbackError !== '' ? $fallbackError : _t('无法获取远程仓库版本信息'));
+        return false;
     }
 
     private function validateZipArchivePaths(ZipArchive $zip, &$errorMessage)
@@ -1072,37 +1090,79 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
     public function checkPluginUpdate()
     {
-        $errorMessage = '';
-        $remoteInfo = $this->fetchRemoteEnhancementInfo($errorMessage);
-        if ($remoteInfo === false) {
+        $isAjax = $this->request->isAjax();
+        $obLevel = ob_get_level();
+        if ($isAjax) {
+            @ob_start();
+            $this->response->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        }
+
+        try {
+            $errorMessage = '';
+            $remoteInfo = $this->fetchRemoteEnhancementInfo($errorMessage);
+            if ($remoteInfo === false) {
+                $state = array(
+                    'current_version' => (string)Enhancement_Plugin::getPluginVersion(),
+                    'remote_version' => '',
+                    'has_update' => false,
+                    'error' => (string)$errorMessage,
+                    'checked_at' => time()
+                );
+                Enhancement_SettingsHelper::savePluginUpdateState($state);
+                if ($isAjax) {
+                    while (ob_get_level() > $obLevel) {
+                        @ob_end_clean();
+                    }
+                    $this->actionResponse(false, _t('检查更新失败：%s', $errorMessage), 200, array('update_state' => $state), true);
+                    return;
+                }
+                $this->actionResponse(false, _t('检查更新失败：%s', $errorMessage), 500, array('update_state' => $state));
+                return;
+            }
+
+            $currentVersion = Enhancement_Plugin::getPluginVersion();
+            $remoteVersion = $remoteInfo['version'];
+            $hasUpdate = version_compare($this->normalizeUpdateVersion($remoteVersion), $this->normalizeUpdateVersion($currentVersion)) > 0;
+            $state = array(
+                'current_version' => (string)$currentVersion,
+                'remote_version' => $remoteVersion,
+                'has_update' => $hasUpdate,
+                'error' => '',
+                'zip_url' => $remoteInfo['zip_url'],
+                'source_url' => $remoteInfo['source_url'],
+                'checked_at' => time()
+            );
+            Enhancement_SettingsHelper::savePluginUpdateState($state);
+            if ($isAjax) {
+                while (ob_get_level() > $obLevel) {
+                    @ob_end_clean();
+                }
+            }
+            $this->actionResponse(true, $hasUpdate
+                ? _t('发现新版本：当前 %s，远程 %s。已显示“在线升级”按钮。', $currentVersion, $remoteVersion)
+                : _t('当前已是最新版本：%s（远程仓库版本：%s）', $currentVersion, $remoteVersion), 200, array('update_state' => $state));
+        } catch (Throwable $e) {
+            $errorMessage = trim((string)$e->getMessage());
+            if ($errorMessage === '') {
+                $errorMessage = _t('检查更新时发生内部错误');
+            }
             $state = array(
                 'current_version' => (string)Enhancement_Plugin::getPluginVersion(),
                 'remote_version' => '',
                 'has_update' => false,
-                'error' => (string)$errorMessage,
+                'error' => $errorMessage,
                 'checked_at' => time()
             );
             Enhancement_SettingsHelper::savePluginUpdateState($state);
+            if ($isAjax) {
+                while (ob_get_level() > $obLevel) {
+                    @ob_end_clean();
+                }
+                $this->actionResponse(false, _t('检查更新失败：%s', $errorMessage), 200, array('update_state' => $state), true);
+                return;
+            }
             $this->actionResponse(false, _t('检查更新失败：%s', $errorMessage), 500, array('update_state' => $state));
-            return;
         }
-
-        $currentVersion = Enhancement_Plugin::getPluginVersion();
-        $remoteVersion = $remoteInfo['version'];
-        $hasUpdate = version_compare($this->normalizeUpdateVersion($remoteVersion), $this->normalizeUpdateVersion($currentVersion)) > 0;
-        $state = array(
-            'current_version' => (string)$currentVersion,
-            'remote_version' => $remoteVersion,
-            'has_update' => $hasUpdate,
-            'error' => '',
-            'zip_url' => $remoteInfo['zip_url'],
-            'source_url' => $remoteInfo['source_url'],
-            'checked_at' => time()
-        );
-        Enhancement_SettingsHelper::savePluginUpdateState($state);
-        $this->actionResponse(true, $hasUpdate
-            ? _t('发现新版本：当前 %s，远程 %s。已显示“在线升级”按钮。', $currentVersion, $remoteVersion)
-            : _t('当前已是最新版本：%s（远程仓库版本：%s）', $currentVersion, $remoteVersion), 200, array('update_state' => $state));
     }
 
     public function upgradePlugin()
@@ -2683,18 +2743,78 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
         $this->response->throwJson($result);
     }
 
+    private function isValidAdminSecurityToken($security, $token)
+    {
+        $token = trim((string)$token);
+        if ($token === '' || !is_object($security) || !method_exists($security, 'getToken')) {
+            return false;
+        }
+
+        $candidates = array();
+        $referer = trim((string)$this->request->getReferer());
+        if ($referer !== '') {
+            $candidates[] = $referer;
+            if (stripos($referer, 'https://') === 0) {
+                $candidates[] = 'http://' . substr($referer, 8);
+            } elseif (stripos($referer, 'http://') === 0) {
+                $candidates[] = 'https://' . substr($referer, 7);
+            }
+        }
+
+        if (is_object($this->options) && isset($this->options->adminUrl)) {
+            $settingsUrl = Typecho_Common::url('options-plugin.php?config=Enhancement', (string)$this->options->adminUrl);
+            if ($settingsUrl !== '') {
+                $candidates[] = $settingsUrl;
+                if (stripos($settingsUrl, 'https://') === 0) {
+                    $candidates[] = 'http://' . substr($settingsUrl, 8);
+                } elseif (stripos($settingsUrl, 'http://') === 0) {
+                    $candidates[] = 'https://' . substr($settingsUrl, 7);
+                }
+            }
+        }
+
+        foreach (array_unique($candidates) as $candidate) {
+            $expected = (string)$security->getToken($candidate);
+            if ($expected !== '' && hash_equals($expected, $token)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function protectRequest($requireAdministrator = false)
     {
-        Helper::security()->protect();
+        $isAjax = $this->request->isAjax();
+
+        if ($requireAdministrator && $isAjax) {
+            if (!Typecho_Widget::widget('Widget_User')->pass('administrator', true)) {
+                $this->actionResponse(false, _t('登录状态已失效或权限不足，请刷新页面后重试。'), 403, array(), true);
+                return false;
+            }
+            if (!$this->isValidAdminSecurityToken(Helper::security(), $this->request->get('_'))) {
+                $this->actionResponse(false, _t('安全校验失败，请刷新页面后重试。'), 403, array(), true);
+                return false;
+            }
+            return true;
+        }
+
+        if (!$requireAdministrator || !$this->isValidAdminSecurityToken(Helper::security(), $this->request->get('_'))) {
+            Helper::security()->protect();
+        }
 
         if ($requireAdministrator) {
             Typecho_Widget::widget('Widget_User')->pass('administrator');
         }
+
+        return true;
     }
 
     private function dispatchRequestAction($method, $requireAdministrator = false)
     {
-        $this->protectRequest($requireAdministrator);
+        if (!$this->protectRequest($requireAdministrator)) {
+            return;
+        }
         $this->{$method}();
     }
 
@@ -2777,7 +2897,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             || $hasMidArray;
 
         if ($isMomentsAction) {
-            $this->protectRequest(true);
+            if (!$this->protectRequest(true)) {
+                return;
+            }
 
             $this->on($this->request->is('do=insert'))->insertMoment();
             $this->on($this->request->is('do=update'))->updateMoment();
@@ -2789,7 +2911,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             return;
         }
 
-        $this->protectRequest(true);
+        if (!$this->protectRequest(true)) {
+            return;
+        }
 
         $this->on($this->request->is('do=insert'))->insertEnhancement();
         $this->on($this->request->is('do=update'))->updateEnhancement();

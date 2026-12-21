@@ -1180,16 +1180,34 @@ form.enhancement-settings-form.enhancement-settings-form--enhanced select:focus{
                 type: 'GET',
                 dataType: 'json',
                 headers: {
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
                 }
             }).done(function (response) {
                 renderUpdateState(response && response.update_state ? response.update_state : {}, response && response.message ? response.message : '');
-            }).fail(function (xhr) {
+            }).fail(function (xhr, textStatus) {
                 var response = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+                if (!response && xhr && typeof xhr.responseText === 'string' && xhr.responseText) {
+                    try {
+                        response = JSON.parse(xhr.responseText);
+                    } catch (e) {
+                        response = null;
+                    }
+                }
                 if (response && response.update_state) {
                     renderUpdateState(response.update_state, response.message || '');
                 } else {
-                    renderUpdateState({ error: response && response.message ? response.message : '检查更新失败，请稍后重试。' });
+                    var fallbackError = '检查更新失败，请稍后重试。';
+                    if (response && response.message) {
+                        fallbackError = response.message;
+                    } else if (textStatus === 'timeout') {
+                        fallbackError = '检查更新超时，请稍后重试。';
+                    } else if (textStatus === 'parsererror') {
+                        fallbackError = '检查更新返回格式异常，请刷新页面后重试。';
+                    } else if (xhr && xhr.status) {
+                        fallbackError = '检查更新请求失败（HTTP ' + xhr.status + '），请稍后重试。';
+                    }
+                    renderUpdateState({ error: fallbackError });
                 }
             }).always(function () {
                 $button.data('loading', '').text(originalText);
