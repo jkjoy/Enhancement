@@ -255,19 +255,23 @@ include 'manage-page-assets.php';
             xhr.setRequestHeader('Accept', 'application/json');
 
             xhr.onload = function() {
+                var response = null;
+                try {
+                    response = JSON.parse(xhr.responseText);
+                } catch (e) {
+                    response = null;
+                }
+
                 if (xhr.status >= 200 && xhr.status < 300) {
-                    try {
-                        var response = JSON.parse(xhr.responseText);
-                        if (response.success) {
-                            setStatus(response.message || '上传成功', 'success');
-                            setTimeout(function() {
-                                window.location.reload();
-                            }, 1200);
-                        } else {
-                            setStatus(response.message || '上传失败', 'error');
-                            btn.disabled = false;
-                        }
-                    } catch (e) {
+                    if (response && response.success) {
+                        setStatus(response.message || '上传成功', 'success');
+                        setTimeout(function() {
+                            window.location.reload();
+                        }, 1200);
+                    } else if (response && response.message) {
+                        setStatus(response.message, 'error');
+                        btn.disabled = false;
+                    } else {
                         var rawText = (xhr.responseText || '').replace(/\s+/g, ' ').trim();
                         if (rawText.length > 120) {
                             rawText = rawText.substring(0, 120) + '...';
@@ -276,7 +280,11 @@ include 'manage-page-assets.php';
                         btn.disabled = false;
                     }
                 } else {
-                    setStatus('上传失败：HTTP ' + xhr.status, 'error');
+                    if (response && response.message) {
+                        setStatus('上传失败：' + response.message, 'error');
+                    } else {
+                        setStatus('上传失败：HTTP ' + xhr.status, 'error');
+                    }
                     btn.disabled = false;
                 }
             };

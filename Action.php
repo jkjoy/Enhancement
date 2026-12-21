@@ -337,6 +337,8 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
         $tokens = token_get_all($content);
         $isDoc = false;
         $isClass = false;
+        $inNamespace = false;
+        $namespaceName = '';
 
         foreach ($tokens as $token) {
             if (!$isDoc && is_array($token) && $token[0] == T_DOC_COMMENT) {
@@ -354,18 +356,100 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
                 $isDoc = true;
             }
 
+            if (is_array($token) && $token[0] == T_NAMESPACE) {
+                $inNamespace = true;
+                $namespaceName = '';
+                continue;
+            }
+            if ($inNamespace) {
+                if (is_string($token) && ($token === ';' || $token === '{')) {
+                    $inNamespace = false;
+                } elseif (is_array($token) && in_array($token[0], array(T_STRING, T_NS_SEPARATOR, defined('T_NAME_QUALIFIED') ? T_NAME_QUALIFIED : T_STRING), true)) {
+                    $namespaceName .= $token[1];
+                }
+                continue;
+            }
+
             if (!$isClass && is_array($token) && $token[0] == T_CLASS) {
                 $isClass = true;
+                continue;
             }
 
             if ($isClass && is_array($token) && $token[0] == T_STRING) {
-                $parts = explode('_', $token[1]);
-                $info['name'] = $parts[0];
+                $className = $token[1];
+                if (strcasecmp($className, 'Plugin') === 0 && preg_match('/^\\\\?TypechoPlugin\\\\([a-zA-Z0-9_]+)/i', $namespaceName, $nsMatches)) {
+                    $info['name'] = $nsMatches[1];
+                } else {
+                    $parts = explode('_', $className);
+                    $info['name'] = $parts[0];
+                }
                 break;
             }
         }
 
         return $info;
+    }
+
+    private function isSafePackageDirName($name)
+    {
+        $name = trim((string)$name);
+        return $name !== ''
+            && strpos($name, '..') === false
+            && preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/', $name) === 1;
+    }
+
+    private function findPackageEntryIndex(ZipArchive $zip, $targetFileName)
+    {
+        $bestIndex = false;
+        $bestDepth = PHP_INT_MAX;
+
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $entry = ltrim(str_replace('\\', '/', (string)$zip->getNameIndex($i)), '/');
+            if ($entry === '' || substr($entry, -1) === '/') {
+                continue;
+            }
+            $parts = array_values(array_filter(explode('/', $entry), 'strlen'));
+            if (empty($parts) || strcasecmp($parts[0], '__MACOSX') === 0) {
+                continue;
+            }
+            $base = $parts[count($parts) - 1];
+            if (strcasecmp($base, (string)$targetFileName) !== 0) {
+                continue;
+            }
+            $depth = count($parts);
+            if ($depth < $bestDepth) {
+                $bestDepth = $depth;
+                $bestIndex = $i;
+                if ($bestDepth === 1) {
+                    break;
+                }
+            }
+        }
+
+        return $bestIndex;
+    }
+
+    private function formatUploadErrorMessage($errorCode)
+    {
+        switch (intval($errorCode)) {
+            case UPLOAD_ERR_INI_SIZE:
+            case UPLOAD_ERR_FORM_SIZE:
+                return _t(
+                    '上传文件超过服务器限制（upload_max_filesize=%s，post_max_size=%s）',
+                    (string)ini_get('upload_max_filesize'),
+                    (string)ini_get('post_max_size')
+                );
+            case UPLOAD_ERR_PARTIAL:
+                return _t('文件仅部分上传，请重试');
+            case UPLOAD_ERR_NO_FILE:
+                return _t('请选择要上传的 ZIP 文件');
+            case UPLOAD_ERR_NO_TMP_DIR:
+            case UPLOAD_ERR_CANT_WRITE:
+            case UPLOAD_ERR_EXTENSION:
+                return _t('服务器临时目录不可写或被扩展拦截，请检查 PHP 上传配置');
+            default:
+                return _t('文件上传失败（错误码 %d）', intval($errorCode));
+        }
     }
 
     private function isThemeIndexFile($content)
@@ -468,8 +552,16 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             return;
         }
 
-        if (!isset($_FILES['pluginzip']) || intval($_FILES['pluginzip']['error']) !== 0) {
-            $this->uploadResponse(false, _t('文件上传失败'), 400);
+        if (!isset($_FILES['pluginzip'])) {
+            $contentLength = isset($_SERVER['CONTENT_LENGTH']) ? intval($_SERVER['CONTENT_LENGTH']) : 0;
+            $message = $contentLength > 0
+                ? _t('未接收到上传文件，可能超过服务器 post_max_size 限制（当前 %s）', (string)ini_get('post_max_size'))
+                : _t('未接收到上传文件，请选择 ZIP 压缩包');
+            $this->uploadResponse(false, $message, 400);
+            return;
+        }
+        if (intval($_FILES['pluginzip']['error']) !== UPLOAD_ERR_OK) {
+            $this->uploadResponse(false, $this->formatUploadErrorMessage($_FILES['pluginzip']['error']), 400);
             return;
         }
 
@@ -505,7 +597,7 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
             return;
         }
 
-        $pluginIndex = $zip->locateName('Plugin.php', ZipArchive::FL_NOCASE | ZipArchive::FL_NODIR);
+        $pluginIndex = $this->findPackageEntryIndex($zip, 'Plugin.php');
         if ($pluginIndex !== false) {
             $typeLabel = _t('插件');
             $fileName = ltrim(str_replace('\\', '/', (string)$zip->getNameIndex($pluginIndex)), '/');
@@ -518,27 +610,42 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
                 return;
             }
 
+            $contents = ltrim((string)$zip->getFromIndex($pluginIndex), "\xEF\xBB\xBF");
+            $pluginInfo = $this->parseUploadPluginInfo($contents);
+            $parsedPluginName = isset($pluginInfo['name']) ? trim((string)$pluginInfo['name']) : '';
+            $parsedPluginVersion = isset($pluginInfo['version']) ? trim((string)$pluginInfo['version']) : '';
+
+            if (strcasecmp($parsedPluginName, 'Enhancement') === 0) {
+                $zip->close();
+                $installMessage = '';
+                $targetVersion = $parsedPluginVersion !== '' ? $parsedPluginVersion : _t('新版本');
+                $ok = $this->installDownloadedEnhancementPackage($tmp, $targetVersion, $installMessage);
+                if ($ok) {
+                    Enhancement_SettingsHelper::clearPluginUpdateState();
+                }
+                $this->uploadResponse($ok, $ok ? $installMessage : _t('Enhancement 升级失败：%s', $installMessage), $ok ? 200 : 500);
+                return;
+            }
+
             if (count($pathParts) == 2) {
                 $packageName = trim((string)$pathParts[0]);
-                if ($packageName === '' || !preg_match('/^[a-zA-Z0-9_-]+$/', $packageName)) {
+                if (!$this->isSafePackageDirName($packageName)) {
                     $zip->close();
-                    $this->uploadResponse(false, _t('插件目录名不合法，仅允许字母、数字、下划线和连字符'), 400);
+                    $this->uploadResponse(false, _t('插件目录名不合法，仅允许字母、数字、点、下划线和连字符'), 400);
                     return;
                 }
 
                 $targetBase = $pluginRoot . DIRECTORY_SEPARATOR;
                 $targetPackageDir = $pluginRoot . DIRECTORY_SEPARATOR . $packageName;
             } else {
-                $contents = $zip->getFromIndex($pluginIndex);
-                $pluginInfo = $this->parseUploadPluginInfo((string)$contents);
-                if (empty($pluginInfo['name'])) {
+                if ($parsedPluginName === '') {
                     $zip->close();
                     $this->uploadResponse(false, _t('无法识别插件信息'), 400);
                     return;
                 }
 
-                $packageName = trim((string)$pluginInfo['name']);
-                if ($packageName === '' || !preg_match('/^[a-zA-Z0-9_-]+$/', $packageName)) {
+                $packageName = $parsedPluginName;
+                if (!$this->isSafePackageDirName($packageName)) {
                     $zip->close();
                     $this->uploadResponse(false, _t('插件标识名不合法'), 400);
                     return;
@@ -548,13 +655,14 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
                 $targetPackageDir = rtrim($targetBase, '/\\');
             }
 
-            if ($this->isActivePluginPackageName($packageName)) {
+            if ($this->isActivePluginPackageName($packageName)
+                || ($parsedPluginName !== '' && $this->isActivePluginPackageName($parsedPluginName))) {
                 $zip->close();
-                $this->uploadResponse(false, _t('不能直接覆盖已启用的插件或 Enhancement 自身，请先停用对应插件后再安装'), 400);
+                $this->uploadResponse(false, _t('不能直接覆盖已启用的插件，请先停用对应插件后再安装'), 400);
                 return;
             }
         } else {
-            $themeIndex = $zip->locateName('index.php', ZipArchive::FL_NOCASE | ZipArchive::FL_NODIR);
+            $themeIndex = $this->findPackageEntryIndex($zip, 'index.php');
             if ($themeIndex === false) {
                 $zip->close();
                 $this->uploadResponse(false, _t('上传文件不是有效Typecho插件或主题'), 400);
@@ -582,9 +690,9 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
 
             if (count($pathParts) == 2) {
                 $packageName = trim((string)$pathParts[0]);
-                if ($packageName === '' || !preg_match('/^[a-zA-Z0-9_-]+$/', $packageName)) {
+                if (!$this->isSafePackageDirName($packageName)) {
                     $zip->close();
-                    $this->uploadResponse(false, _t('主题目录名不合法，仅允许字母、数字、下划线和连字符'), 400);
+                    $this->uploadResponse(false, _t('主题目录名不合法，仅允许字母、数字、点、下划线和连字符'), 400);
                     return;
                 }
 
@@ -946,7 +1054,7 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
         $items = @scandir($extractDir);
         if (is_array($items)) {
             foreach ($items as $item) {
-                if ($item === '.' || $item === '..') {
+                if ($item === '.' || $item === '..' || strcasecmp($item, '__MACOSX') === 0) {
                     continue;
                 }
                 $path = $extractDir . DIRECTORY_SEPARATOR . $item;
@@ -2762,13 +2870,21 @@ class Enhancement_Action extends Typecho_Widget implements Widget_Interface_Do
         }
 
         if (is_object($this->options) && isset($this->options->adminUrl)) {
-            $settingsUrl = Typecho_Common::url('options-plugin.php?config=Enhancement', (string)$this->options->adminUrl);
-            if ($settingsUrl !== '') {
-                $candidates[] = $settingsUrl;
-                if (stripos($settingsUrl, 'https://') === 0) {
-                    $candidates[] = 'http://' . substr($settingsUrl, 8);
-                } elseif (stripos($settingsUrl, 'http://') === 0) {
-                    $candidates[] = 'https://' . substr($settingsUrl, 7);
+            $panelPaths = array(
+                'options-plugin.php?config=Enhancement',
+                'extending.php?panel=Enhancement%2Fmanage-upload.php',
+                'extending.php?panel=Enhancement/manage-upload.php'
+            );
+            foreach ($panelPaths as $panelPath) {
+                $panelUrl = Typecho_Common::url($panelPath, (string)$this->options->adminUrl);
+                if ($panelUrl === '') {
+                    continue;
+                }
+                $candidates[] = $panelUrl;
+                if (stripos($panelUrl, 'https://') === 0) {
+                    $candidates[] = 'http://' . substr($panelUrl, 8);
+                } elseif (stripos($panelUrl, 'http://') === 0) {
+                    $candidates[] = 'https://' . substr($panelUrl, 7);
                 }
             }
         }
